@@ -144,9 +144,10 @@ window.FTM = window.FTM || {};
       const raw = 80 / view.s, e = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / e;
       const bar = (f < 2 ? 1 : f < 5 ? 2 : 5) * e;
       ctx.strokeStyle = css('--axis'); ctx.fillStyle = css('--axis'); ctx.lineWidth = 1.5; ctx.font = '11px system-ui';
-      ctx.beginPath(); ctx.moveTo(12, H - 14); ctx.lineTo(12 + bar * view.s, H - 14);
-      ctx.moveTo(12, H - 18); ctx.lineTo(12, H - 10); ctx.moveTo(12 + bar * view.s, H - 18); ctx.lineTo(12 + bar * view.s, H - 10); ctx.stroke();
-      ctx.fillText(String(+bar.toPrecision(2)), 12, H - 22);
+      const x0 = W - 12 - bar * view.s, x1 = W - 12;   // lower right: the gallery button sits at the lower left
+      ctx.beginPath(); ctx.moveTo(x0, H - 14); ctx.lineTo(x1, H - 14);
+      ctx.moveTo(x0, H - 18); ctx.lineTo(x0, H - 10); ctx.moveTo(x1, H - 18); ctx.lineTo(x1, H - 10); ctx.stroke();
+      ctx.fillText(String(+bar.toPrecision(2)), x0, H - 22);
       // polygon: edges and vertices only
       const { pts } = poly(), n = pts.length;
       const bad = FTM.selfIntersects(pts);
