@@ -44,7 +44,7 @@ window.FTM = window.FTM || {};
     function draw() {
       const { ctx, w: W, h: H } = FTM.fitCanvas(canvas);
       ctx.fillStyle = css('--panel'); ctx.fillRect(0, 0, W, H);
-      ctx.font = '11px system-ui';
+      ctx.font = `11px ${getComputedStyle(document.documentElement).getPropertyValue('--cgs-font')}`;
       pieces.forEach(pc => {
         const isSel = pc.key === sel;
         for (const path of pc.paths) {

@@ -42,7 +42,7 @@ window.FTM = window.FTM || {};
       [[[L, 0, 0], '#d44', 'x'], [[0, L, 0], '#2a2', 'y'], [[0, 0, L], '#36d', 'z']].forEach(([e, c, n]) => {
         const q = pr(e); ctx.strokeStyle = c; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.moveTo(o[0], o[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();
-        ctx.fillStyle = c; ctx.font = '11px system-ui'; ctx.fillText(n, q[0] + 3, q[1] - 3);
+        ctx.fillStyle = c; ctx.font = `11px ${getComputedStyle(document.documentElement).getPropertyValue('--cgs-font')}`; ctx.fillText(n, q[0] + 3, q[1] - 3);
       });
       const { P, Q } = model, m = Q.length, N = P.length - 1;
       if (m) {

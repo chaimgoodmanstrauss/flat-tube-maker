@@ -12,7 +12,7 @@
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
-body { display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 13px system-ui, sans-serif; }
+body { display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 13px var(--cgs-font); }
 header, footer { padding: 6px 10px; background: var(--bg); }
 header { display: flex; gap: 6px; align-items: center; border-bottom: 1px solid var(--line); }
 .sp { flex: 1; }

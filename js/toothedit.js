@@ -117,7 +117,7 @@ window.FTM = window.FTM || {};
         ctx.fillStyle = end ? css('--axis') : css('--vertex'); ctx.fill();
       });
       // unit length
-      ctx.font = '11px system-ui'; ctx.strokeStyle = ctx.fillStyle = css('--axis'); ctx.lineWidth = 1.5;
+      ctx.font = `11px ${getComputedStyle(document.documentElement).getPropertyValue('--cgs-font')}`; ctx.strokeStyle = ctx.fillStyle = css('--axis'); ctx.lineWidth = 1.5;
       const x0 = W - 12 - view.s;
       ctx.beginPath(); ctx.moveTo(x0, H - 14); ctx.lineTo(W - 12, H - 14); ctx.moveTo(x0, H - 18); ctx.lineTo(x0, H - 10); ctx.moveTo(W - 12, H - 18); ctx.lineTo(W - 12, H - 10); ctx.stroke();
       ctx.fillText('1', x0, H - 20);
