@@ -42,7 +42,7 @@ window.FTM = window.FTM || {};
     9: [[[0, 1], [1, 0], [3, 0], [4, 1], [4, 5], [3, 6], [1, 6], [0, 5], [0, 4], [1, 3], [4, 3]]],
   };
 
-  // Lettering along the centre line between rails A and B (2D polylines, same length). Returns open paths on layer 'LABEL'.
+  // Lettering along the center line between rails A and B (2D polylines, same length). Returns open paths on layer 'LABEL'.
   FTM.labelPaths = function (text, A, B) {
     const n = A.length, M = [], S = [0], W = [];
     for (let i = 0; i < n; i++) { M.push([(A[i][0] + B[i][0]) / 2, (A[i][1] + B[i][1]) / 2]); W.push(Math.hypot(A[i][0] - B[i][0], A[i][1] - B[i][1])); }
@@ -54,7 +54,7 @@ window.FTM = window.FTM || {};
     const need = ch => (chars.length * 5 - 1) * ch / 6;   // text length for letter height ch
     if (need(h) > 0.6 * total) h = 0.6 * total * 6 / (chars.length * 5 - 1);
     const k = h / 6, s0 = Math.min(1.5 * h, 0.2 * total);
-    const at = s => { // point + direction on the centre line
+    const at = s => { // point + direction on the center line
       let i = 1; while (i < n - 1 && S[i] < s) i++;
       const u = (s - S[i - 1]) / ((S[i] - S[i - 1]) || 1), dx = M[i][0] - M[i - 1][0], dy = M[i][1] - M[i - 1][1], l = Math.hypot(dx, dy) || 1;
       return { p: [M[i - 1][0] + dx * u, M[i - 1][1] + dy * u], d: [dx / l, dy / l] };

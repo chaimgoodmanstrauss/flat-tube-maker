@@ -1,4 +1,4 @@
-// Left panel: polygon editor (add / move / delete vertex), fixed origin at panel centre.
+// Left panel: polygon editor (add / move / delete vertex), fixed origin at panel center.
 window.FTM = window.FTM || {};
 (function () {
   FTM.fitCanvas = function (canvas) {
@@ -30,7 +30,7 @@ window.FTM = window.FTM || {};
   };
 
   FTM.PolyEditor = function (canvas, state, onChange) {
-    const view = { s: 160 };     // pixels per unit; origin is always the panel centre
+    const view = { s: 160 };     // pixels per unit; origin is always the panel center
     let neg = [], mode = 'add', hover = -1, drag = -1, xform = null, xs = null;
     const undo = [];
     const poly = () => state.polygon;
@@ -123,7 +123,7 @@ window.FTM = window.FTM || {};
       const { ctx, w: W, h: H } = FTM.fitCanvas(canvas);
       ctx.fillStyle = css('--panel'); ctx.fillRect(0, 0, W, H);
       const ox = W / 2, oy = H / 2;
-      // negative-volume region: cross-section points past the centre of curvature at some sample
+      // negative-volume region: cross-section points past the center of curvature at some sample
       if (neg.length) {
         const R = Math.hypot(W, H) / 2 / view.s, hp = neg.filter(q => q.c < R * Math.hypot(q.a, q.b));
         if (hp.length) {

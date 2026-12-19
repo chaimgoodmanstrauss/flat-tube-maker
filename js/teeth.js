@@ -10,7 +10,7 @@ window.FTM = window.FTM || {};
 (function () {
   const TT = FTM.teeth = {};
 
-  // default: a dovetail centred on x = 0, neck +-1/4, head +-0.45, height 0.4
+  // default: a dovetail centered on x = 0, neck +-1/4, head +-0.45, height 0.4
   TT.DOVETAIL = [[-0.5, 0], [-0.25, 0], [-0.25, 0.1], [-0.45, 0.2], [-0.45, 0.4], [0.45, 0.4], [0.45, 0.2], [0.25, 0.1], [0.25, 0], [0.5, 0]];
   TT.OVERLAP = 0.25; // arc length of the overlap flap past a split
   TT.defaults = () => ({ on: true, w: 1, D: 0.5, mode: 'glide', pts: TT.DOVETAIL.map(p => p.slice()) });
@@ -74,7 +74,7 @@ window.FTM = window.FTM || {};
         const sv = densify(st, [[s0, 0], [s1e, 0]], false, step).map(p => p[0]);
         const A = sv.map(s => FTM.flatPt(st, s, w2)), B = sv.map(s => FTM.flatPt(st, s, -w2));
         const outline = TT.flat(st, outlineST, true, step);
-        // local frame: chord along +x, centred on the bbox
+        // local frame: chord along +x, centered on the bbox
         const n = sv.length, m0 = FTM.flatPt(st, s0, 0), m1 = FTM.flatPt(st, sv[n - 1], 0);
         const ang = -Math.atan2(m1[1] - m0[1], m1[0] - m0[0]), ca = Math.cos(ang), sa = Math.sin(ang);
         let lo = outline.map(p => rotp(p, ca, sa));
@@ -84,7 +84,7 @@ window.FTM = window.FTM || {};
         const local = { outline: lo, A: A.map(tf), B: B.map(tf), w: bb.w, h: bb.h };
         local.paths = [{ layer: 'CUT', closed: true, pts: lo }];
         if (q > 0) local.paths.push({ layer: 'OVERLAP', closed: false, pts: [tf(FTM.flatPt(st, s0 + ov[q], w2)), tf(FTM.flatPt(st, s0 + ov[q], -w2))] }); // where the previous piece's flap ends
-        local.paths.push({ layer: 'CENTER', closed: false, pts: sv.map(s => tf(FTM.flatPt(st, s, 0))) }); // invisible centre line, SVG only
+        local.paths.push({ layer: 'CENTER', closed: false, pts: sv.map(s => tf(FTM.flatPt(st, s, 0))) }); // invisible center line, SVG only
         if (ctx.labels) local.paths.push(...FTM.labelPaths(label, local.A, local.B));
         const pc = {
           key: st.edge + ':' + Math.round(s0 / (tw / 2)), edge: st.edge, s0, s1, sv, id: pieces.length, label, teeth, local,

@@ -74,7 +74,7 @@ window.FTM = window.FTM || {};
           ctx.fill(); ctx.lineWidth = 0.6; ctx.stroke();
         }
       }
-      // centre curve
+      // center curve
       const C = P.map(pr);
       ctx.strokeStyle = '#e33'; ctx.lineWidth = 2; ctx.beginPath();
       C.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke();

@@ -54,7 +54,7 @@ window.FTM = window.FTM || {};
   };
 
   // Jacobian of (t,u,v) -> P + uU + vV is d + a u + b v (d = P'.T, a = U'.T, b = V'.T). Returns, per sample, the
-  // half-plane {a u + b v + c < 0} of cross-section points where the tube has negative volume sign (past the centre
+  // half-plane {a u + b v + c < 0} of cross-section points where the tube has negative volume sign (past the center
   // of curvature), oriented so that the sample's own sign convention is positive at the origin.
   FTM.negVolume = function (P, U, V) {
     const n = P.length, d = (A, i) => { const a = A[Math.max(0, i - 1)], b = A[Math.min(n - 1, i + 1)]; return mul(sub(b, a), 1 / (Math.min(n - 1, i + 1) - Math.max(0, i - 1) || 1)); };
@@ -158,7 +158,7 @@ window.FTM = window.FTM || {};
 
   function cumLen(r) { const S = [0]; for (let i = 0; i < r.length - 1; i++) S.push(S[i] + len(sub(r[i + 1], r[i]))); return S; }
 
-  // Strip coordinates. s = arclength along the centre curve (shared by all strips), t = signed distance along the
+  // Strip coordinates. s = arclength along the center curve (shared by all strips), t = signed distance along the
   // ruling from the midpoint of the polygon edge. poly must be counter-clockwise in (U,V); strip i runs from vertex
   // i+1 (t = -w/2) to vertex i (t = +w/2), so S_i(s,-w_i/2) = S_(i+1)(s,+w_(i+1)/2) and n = ds x dt points outward.
   //   space: S_i(s,t) = P(s) + (c + t e).x U(s) + (c + t e).y V(s)
