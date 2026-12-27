@@ -192,30 +192,44 @@ window.FTM = window.FTM || {};
     return strips;
   };
 
-  // Natural cubic spline through 3D points (chord-length knots): {x, y, z} functions of u in [0, T].
-  FTM.spline = function (pts) {
-    const n = pts.length, tau = [0];
-    for (let i = 1; i < n; i++) tau.push(tau[i - 1] + Math.max(1e-9, len(sub(pts[i], pts[i - 1]))));
-    const h = i => tau[i + 1] - tau[i];
-    const M = [0, 1, 2].map(c => {
-      const y = pts.map(p => p[c]), m2 = new Array(n).fill(0);
-      if (n > 2) {
-        const cp = [], dp = [];
-        for (let i = 1; i < n - 1; i++) {
-          const a = h(i - 1), b = 2 * (h(i - 1) + h(i)), cc = h(i), d = 6 * ((y[i + 1] - y[i]) / h(i) - (y[i] - y[i - 1]) / h(i - 1));
-          const den = b - (i > 1 ? a * cp[i - 2] : 0);
-          cp.push(cc / den); dp.push((d - (i > 1 ? a * dp[i - 2] : 0)) / den);
-        }
-        for (let i = n - 2; i >= 1; i--) m2[i] = dp[i - 1] - (i < n - 2 ? cp[i - 1] * m2[i + 1] : 0);
-      }
-      return m2;
+  // ---- the curve drawn in space: anchors joined by cubic Bezier segments ----
+  // pts[k] = anchor; tan[k] = null (smooth: its tangent handles are worked out from its neighbors) or
+  // { i: [dx,dy,dz], o: [dx,dy,dz] }, the handles toward the previous and the next anchor, relative to the anchor.
+  // They may differ on the two sides (a corner); both zero is a sharp corner with straight segments (a polygonal path).
+  FTM.drawnHandles = function (pts, tan) {
+    const n = pts.length;
+    return pts.map((p, k) => {
+      const t = tan && tan[k];
+      if (t) return { i: t.i, o: t.o };
+      const a = pts[Math.max(0, k - 1)], b = pts[Math.min(n - 1, k + 1)], d = norm(sub(b, a));
+      return { i: mul(d, -len(sub(p, a)) / 3), o: mul(d, len(sub(b, p)) / 3) };
     });
-    const ev = c => u => {
-      let i = 0; while (i < n - 2 && u > tau[i + 1]) i++;
-      const hh = h(i), A = (tau[i + 1] - u) / hh, B = (u - tau[i]) / hh;
-      return A * pts[i][c] + B * pts[i + 1][c] + ((A * A * A - A) * M[c][i] + (B * B * B - B) * M[c][i + 1]) * hh * hh / 6;
+  };
+  // n intervals along the drawn curve, every anchor a sample. Returns { ts, P, T, seg } (seg = segment of each sample).
+  FTM.sampleDrawn = function (pts, tan, n) {
+    const H = FTM.drawnHandles(pts, tan), N = pts.length - 1, segs = [];
+    for (let k = 0; k < N; k++) {
+      const b = [pts[k], add(pts[k], H[k].o), add(pts[k + 1], H[k + 1].i), pts[k + 1]];
+      segs.push({ b, L: (len(sub(b[1], b[0])) + len(sub(b[2], b[1])) + len(sub(b[3], b[2])) + len(sub(b[3], b[0]))) / 2 });
+    }
+    const tot = segs.reduce((s, g) => s + g.L, 0) || 1;
+    const bez = (b, u) => { const v = 1 - u; return [0, 1, 2].map(c => v * v * v * b[0][c] + 3 * v * v * u * b[1][c] + 3 * v * u * u * b[2][c] + u * u * u * b[3][c]); };
+    const der = (b, u) => { // direction of travel; where the speed is zero (a handle of length zero) look a little way along
+      const v = 1 - u, d = [0, 1, 2].map(c => 3 * v * v * (b[1][c] - b[0][c]) + 6 * v * u * (b[2][c] - b[1][c]) + 3 * u * u * (b[3][c] - b[2][c]));
+      if (len(d) > 1e-9 * (len(sub(b[3], b[0])) + 1e-12)) return norm(d);
+      return norm(u < 0.5 ? sub(bez(b, u + 1e-3), bez(b, u)) : sub(bez(b, u), bez(b, u - 1e-3)));
     };
-    return { x: ev(0), y: ev(1), z: ev(2), T: tau[n - 1], tau };
+    const ts = [], P = [], T = [], seg = [];
+    segs.forEach((g, k) => {
+      const m = Math.max(2, Math.round(n * g.L / tot));
+      for (let j = k ? 1 : 0; j <= m; j++) {
+        let t = der(g.b, j / m);
+        if (j === m && k < N - 1) { const t2 = der(segs[k + 1].b, 0), av = add(t, t2); if (len(av) > 1e-6) t = norm(av); } // at an anchor: between the two sides
+        ts.push(k + j / m); P.push(bez(g.b, j / m)); T.push(t); seg.push(Math.min(k, N - 1));
+      }
+    });
+    if (!P.every(p => p.every(Number.isFinite))) throw new Error('the drawn curve is not finite');
+    return { ts, P, T, seg };
   };
 
   function at(st, s) { // sample interval and fraction for arclength s (clamped)

@@ -31,8 +31,7 @@ window.FTM = window.FTM || {};
 
   FTM.PolyEditor = function (canvas, state, onChange) {
     const view = { s: 160 };     // pixels per unit; origin is always the panel center
-    let neg = [], mode = 'add', hover = -1, drag = -1, xform = null, xs = null;
-    const undo = [];
+    let neg = [], mode = 'add', hover = -1, drag = -1, xform = null, xs = null, inside = false, bad = false;
     const poly = () => state.polygon;
     const isOpen = () => state.polygon.closed === false;
     const toScr = (p, W, H) => [W / 2 + p[0] * view.s, H / 2 - p[1] * view.s];
@@ -57,7 +56,7 @@ window.FTM = window.FTM || {};
       }
       return best;
     }
-    function pushUndo() { undo.push(JSON.stringify(poly())); if (undo.length > 100) undo.shift(); }
+    function pushUndo() {} // undo is the app's: it keeps whole states
     function remove(i) {
       if (poly().pts.length <= 2) return;
       pushUndo(); poly().pts.splice(i, 1); hover = -1; onChange();
@@ -104,9 +103,10 @@ window.FTM = window.FTM || {};
       }
     });
     const end = () => { drag = -1; xs = null; };
+    canvas.addEventListener('pointerenter', () => { inside = true; });
     canvas.addEventListener('pointerup', end);
     canvas.addEventListener('pointercancel', end);
-    canvas.addEventListener('pointerleave', () => { hover = -1; draw(); });
+    canvas.addEventListener('pointerleave', () => { inside = false; hover = -1; draw(); });
     canvas.addEventListener('wheel', e => {
       e.preventDefault();
       view.s = Math.max(8, Math.min(5000, view.s * Math.exp(-e.deltaY * 0.0015)));
@@ -114,10 +114,9 @@ window.FTM = window.FTM || {};
     }, { passive: false });
 
     document.addEventListener('keydown', e => {
-      if (/input|textarea|select/i.test(document.activeElement.tagName)) return;
-      if ((e.metaKey || e.ctrlKey) && e.key === 'z') { api.undo(); e.preventDefault(); }
-      else if (e.key === 'Delete' || e.key === 'Backspace') { if (hover >= 0) remove(hover); }
-      else if (e.key === 'a') api.setMode('add'); else if (e.key === 'm') api.setMode('move'); else if (e.key === 'd') api.setMode('delete');
+      if (!inside || e.metaKey || e.ctrlKey || e.altKey || /input|textarea|select/i.test(document.activeElement.tagName)) return;
+      if (e.key === 'Delete' || e.key === 'Backspace') { if (hover >= 0) remove(hover); }
+      else if (e.key === 'a') api.setTool('add', true); else if (e.key === 'm') api.setTool('move', true); else if (e.key === 'd') api.setTool('delete', true);
     });
 
     function draw() {
@@ -144,14 +143,14 @@ window.FTM = window.FTM || {};
       // unit scale bar (1, 2, 5 x 10^k units)
       const raw = 80 / view.s, e = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / e;
       const bar = (f < 2 ? 1 : f < 5 ? 2 : 5) * e;
-      ctx.strokeStyle = css('--axis'); ctx.fillStyle = css('--axis'); ctx.lineWidth = 1.5; ctx.font = `11px ${getComputedStyle(document.documentElement).getPropertyValue('--cgs-font')}`;
+      ctx.strokeStyle = css('--axis'); ctx.fillStyle = css('--axis'); ctx.lineWidth = 1.5; ctx.font = `16.5px ${getComputedStyle(document.documentElement).getPropertyValue('--cgs-font')}`;
       const x0 = W - 12 - bar * view.s, x1 = W - 12;   // lower right: the gallery button sits at the lower left
       ctx.beginPath(); ctx.moveTo(x0, H - 14); ctx.lineTo(x1, H - 14);
       ctx.moveTo(x0, H - 18); ctx.lineTo(x0, H - 10); ctx.moveTo(x1, H - 18); ctx.lineTo(x1, H - 10); ctx.stroke();
-      ctx.fillText(String(+bar.toPrecision(2)), x0, H - 22);
+      ctx.fillText(String(+bar.toPrecision(2)), x0, H - 24);
       // polygon: edges and vertices only
       const { pts } = poly(), n = pts.length;
-      const bad = FTM.selfIntersects(pts, isOpen());
+      bad = FTM.selfIntersects(pts, isOpen());
       if (n) {
         const sp = pts.map(p => toScr(p, W, H));
         ctx.beginPath(); sp.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
@@ -162,31 +161,28 @@ window.FTM = window.FTM || {};
           ctx.fillStyle = css('--vertex'); ctx.fill();
         });
       }
-      const warn = document.getElementById('polywarn');
-      if (warn) warn.textContent = bad ? '\u26a0 polygon self-intersects' : '';
     }
 
     const api = {
       draw,
       // a vertex mode and a transform tool exclude each other; either stays selected until another is chosen
-      setMode(m) { mode = m; api.setXform(null); },
-      setNeg(h) { neg = h; },
-      setXform(m) {
-        xform = m;
-        document.querySelectorAll('[data-xf]').forEach(b => b.classList.toggle('on', b.dataset.xf === m));
-        document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', !m && b.dataset.mode === mode));
-        canvas.dataset.mode = m ? 'xform' : mode;
+      // one tool at a time: add / move / delete a vertex, or rotate / homothety / scale the whole profile about the origin
+      setTool(t, tell) {
+        if (t === 'add' || t === 'move' || t === 'delete') { mode = t; xform = null; } else xform = t;
+        canvas.dataset.mode = xform ? 'xform' : mode;
+        if (tell && api.onTool) api.onTool(t);
       },
+      get bad() { return bad; },
+      setNeg(h) { neg = h; },
       setPolygon(np, noUndo) { if (!noUndo) pushUndo(); state.polygon = np; onChange(); api.fit(); },
       setClosed(c) { pushUndo(); if (c) delete poly().closed; else poly().closed = false; onChange(); },
-      undo() { const s = undo.pop(); if (s) { state.polygon = JSON.parse(s); onChange(); } },
       fit() {
         const [W, H] = size(); let mx = 0.25, my = 0.25;
         for (const p of poly().pts) { mx = Math.max(mx, Math.abs(p[0])); my = Math.max(my, Math.abs(p[1])); }
         view.s = 0.8 * Math.min(W / 2 / mx, H / 2 / my); draw();
       },
     };
-    api.setMode('add');
+    api.setTool('add');
     return api;
   };
 

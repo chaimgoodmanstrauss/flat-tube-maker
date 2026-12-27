@@ -9,8 +9,7 @@ window.FTM = window.FTM || {};
 
   FTM.ToothEditor = function (canvas, state, onChange) {
     const view = { s: 0 };
-    let mode = 'add', hover = null, drag = null;
-    const undo = [];
+    let mode = 'add', hover = null, drag = null, inside = false;
     const T = () => state.tooth;
     const size = () => { const r = canvas.getBoundingClientRect(); return [r.width, r.height]; };
     const org = () => { const [W, H] = size(); return [W / 2, 0.42 * H]; };
@@ -29,7 +28,7 @@ window.FTM = window.FTM || {};
       if (height() > 0 && Math.abs(x - o[0]) > T().w / 2 * view.s && Math.abs(y - (o[1] - height() * view.s)) < 6) return { h: 1 };
       return null;
     }
-    const pushUndo = () => { undo.push(JSON.stringify(T())); if (undo.length > 100) undo.shift(); };
+    const pushUndo = () => {}; // undo is the app's
     const del = i => { if (i > 0 && i < T().pts.length - 1) { pushUndo(); T().pts.splice(i, 1); hover = null; onChange(); } };
 
     function nearestSeg(x, y) {
@@ -72,13 +71,13 @@ window.FTM = window.FTM || {};
     });
     const end = () => { drag = null; };
     canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
-    canvas.addEventListener('pointerleave', () => { hover = null; draw(); });
+    canvas.addEventListener('pointerenter', () => { inside = true; });
+    canvas.addEventListener('pointerleave', () => { inside = false; hover = null; draw(); });
     canvas.addEventListener('wheel', e => { e.preventDefault(); view.s = Math.max(1, Math.min(1e5, view.s * Math.exp(-e.deltaY * 0.0015))); draw(); }, { passive: false });
     document.addEventListener('keydown', e => {
-      if (!canvas.offsetParent || /input|textarea|select/i.test(document.activeElement.tagName)) return;
-      if ((e.metaKey || e.ctrlKey) && e.key === 'z') { api.undo(); e.preventDefault(); }
-      else if (e.key === 'Delete' || e.key === 'Backspace') { if (hover && hover.v) del(hover.v); }
-      else if (e.key === 'a') api.setMode('add'); else if (e.key === 'm') api.setMode('move'); else if (e.key === 'd') api.setMode('delete');
+      if (!inside || e.metaKey || e.ctrlKey || e.altKey || /input|textarea|select/i.test(document.activeElement.tagName)) return;
+      if (e.key === 'Delete' || e.key === 'Backspace') { if (hover && hover.v) del(hover.v); }
+      else if (e.key === 'a') api.setMode('add', true); else if (e.key === 'm') api.setMode('move', true); else if (e.key === 'd') api.setMode('delete', true);
     });
 
     function draw() {
@@ -117,19 +116,18 @@ window.FTM = window.FTM || {};
         ctx.fillStyle = end ? css('--axis') : css('--vertex'); ctx.fill();
       });
       // unit length
-      ctx.font = `11px ${getComputedStyle(document.documentElement).getPropertyValue('--cgs-font')}`; ctx.strokeStyle = ctx.fillStyle = css('--axis'); ctx.lineWidth = 1.5;
+      ctx.font = `16.5px ${getComputedStyle(document.documentElement).getPropertyValue('--cgs-font')}`; ctx.strokeStyle = ctx.fillStyle = css('--axis'); ctx.lineWidth = 1.5;
       const x0 = W - 12 - view.s;
       ctx.beginPath(); ctx.moveTo(x0, H - 14); ctx.lineTo(W - 12, H - 14); ctx.moveTo(x0, H - 18); ctx.lineTo(x0, H - 10); ctx.moveTo(W - 12, H - 18); ctx.lineTo(W - 12, H - 10); ctx.stroke();
-      ctx.fillText('1', x0, H - 20);
+      ctx.fillText('1', x0, H - 24);
     }
 
     const api = {
       draw,
-      setMode(m) { mode = m; document.querySelectorAll('[data-tmode]').forEach(b => b.classList.toggle('on', b.dataset.tmode === m)); },
+      setMode(m, tell) { mode = m; if (tell && api.onTool) api.onTool(m); },
       setMap(m) { pushUndo(); T().mode = m; onChange(); },
       setPts(p) { pushUndo(); T().pts = p; onChange(); },
-      reset() { pushUndo(); state.tooth = Object.assign(FTM.teeth.defaults(), { on: T().on }); onChange(); api.fit(); },
-      undo() { const s = undo.pop(); if (s) { state.tooth = JSON.parse(s); onChange(); } },
+      reset() { pushUndo(); state.tooth = Object.assign(FTM.teeth.defaults(), { on: T().on, vary: T().vary, varyAmt: T().varyAmt }); onChange(); api.fit(); },
       fit() {
         const [W, H] = size(), hy = Math.max(0.05, ...T().pts.map(p => p[1]));
         view.s = Math.max(1, Math.min(W / (3.2 * T().w), 0.8 * H / (T().D + 2.2 * hy)));

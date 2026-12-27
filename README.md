@@ -1,12 +1,28 @@
 # Flat Tube Maker
 
-Open `index.html` (no build, no dependencies).
+Open `index.html` (no build; loads the UI kit, `cgs-ui.css` / `cgs-ui.js`, from the site). Leopard layout.
 
-1. **Cross-section** (left): closed polygon in the (U,V) plane of the sweep frame; fixed origin = the curve point. Add / Move / Delete, Rotate / Homothety / Scale, Regular / Star / Segment, undo.
-2. **Curve & tube** (middle): `x(t)`, `y(t)`, `z(t)` accept `t cos t`, `sin 3t`, `2pi`, `atan2(t,1)` ... The polygon is swept along the curve in a Bishop (rotation-minimizing) frame, computed by double reflection. "teeth" shows the teeth on the tube.
-3. **Flat pieces** (right): one developable strip per polygon edge, laid flat, seen from outside.
+**Views** (the stage): the tube in 3D on the left, the flat pieces on the right, a bar between them to drag. Over each, a
+small drawing whose corners drag to resize it: the **profile** (cross-section) over the tube, the **tooth** over the pieces.
 
-State autosaves to localStorage; Save/Load (browser) and Download/Open `.json`. Export SVG / DXF (R12) / EPS: cut paths are joined and their corners rounded very slightly (0.2 mm).
+**Panel** (subpanels): File (save / load `.json`, undo / redo of whole states, start again, saved tray), Profile, Curve,
+Teeth, Pieces, Export (SVG / DXF R12 / EPS; cut paths joined, corners rounded 0.2 mm), About (info palette).
+
+- **Profile**: a closed loop or an open path (`polygon.closed === false`; its two end edges are free: no teeth) in the (U,V)
+  plane of the sweep frame; the dot is the curve point. Add / move / delete a corner, turn / homothety / scale about the dot;
+  sides dial, star, segment.
+- **Curve**, either
+  - a formula `x(t)`, `y(t)`, `z(t)` (`t cos t`, `sin 3t`, `2pi`, `atan2(t,1)` ...). Its numbers are changed in place
+    (`js/scrub.js`): drag sideways or wheel, Shift ten times finer, click to type. With **snap to closed** a number being
+    changed jumps to a value where the curve's two ends meet; or
+  - drawn in space (`curve.mode === 'drawn'`): anchors `curve.pts` joined by cubic Bezier segments, `curve.tan[k]` = null
+    (smooth, handles from the neighbors) or `{ i, o }`, the two tangent handles, which may differ (a corner; both zero = a
+    sharp corner, all zero = a polygonal path). Points move in the plane of the screen. `FTM.sampleDrawn` (`js/geom.js`).
+  The profile is swept in a Bishop (rotation-minimizing) frame, computed by double reflection.
+- **Normal curvature** (Curve subpanel): each strip colored by dT/ds . n, how sharply it bends in space.
+- **Rulings** (Pieces subpanel): lines of constant s, straight in space and in the flat; scored (layer SCORE, edge to
+  edge) or cut (layer SLIT, slits that stop short of the edges).
+- Cmd-Opt-C copies the state; `window.flatTubeMaker.applyState(state)` loads one.
 
 ## Strip coordinates
 Strip i (polygon edge from vertex i to i+1, polygon taken counter-clockwise, width w_i) has coordinates (s, t):
@@ -25,4 +41,9 @@ outward. Rulings are straight in space and in the flat, with t true length along
 - Only whole cells inside a piece get teeth: none across the strip ends or across a split.
 - **Flat panel tools:** Move (drag a piece, `[` / `]` turn the selected piece, shift = 45 deg), Split (stays selected; each click on a piece cuts it
   across at the nearest s = multiple of tw/2, with a plain overlap flap and a mark where it ends), Reset splits, Re-stack.
+- **Teeth vary with curvature** (`tooth.vary`, `tooth.varyAmt`): a seam is one curve in space but has a different geodesic
+  curvature in each of its two strips. So the cells are laid out per seam, not per strip: rho(s) = 1 + amount x tw x
+  max(|kg| of the two strips), sigma = integral of rho ds, cells uniform in sigma; a tooth is scaled by 1/rho. Both strips
+  use the same sigma, so they still interlock. `TT.seamMaps`, and `TT.checkFit` (tooth roots of the two strips at a seam
+  never overlap), which the app runs on every change.
 - Code: `js/teeth.js` (tooth map, piece outlines, splitting, placement), `js/toothedit.js` (tooth editor).

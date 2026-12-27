@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="cgs-app">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Flat Tube Maker</title>
 <!-- og:begin (link previews; written by claude-code-sessions/og-tags.py, edit there) -->
 <meta property="og:type" content="website">
@@ -17,130 +17,113 @@
 <link rel="apple-touch-icon" sizes="180x180" href="https://chaimgoodmanstrauss.com/icons/touch/tube-180.png?v=c52fa434">
 <link rel="icon" sizes="192x192" href="https://chaimgoodmanstrauss.com/icons/touch/tube-192.png?v=c52fa434">
 <!-- og:end -->
-<link rel="stylesheet" href="https://chaimgoodmanstrauss.com/cgs-ui.css?v=2026120811">
+<link rel="stylesheet" href="https://chaimgoodmanstrauss.com/cgs-ui.css?v=2026122401">
+<script src="https://chaimgoodmanstrauss.com/cgs-ui.js?v=2026122401"></script>
 <link rel="stylesheet" href="style.css">
 </head>
-<body data-m="poly">
-<header>
-  <b>Flat Tube Maker</b>
-  <span class="sp"></span>
-  <button id="save" title="Save in this browser">Save</button>
-  <button id="load" title="Load the browser-saved state">Load</button>
-  <button id="dl" title="Download state as JSON">Download .json</button>
-  <button id="open" title="Open a state JSON file">Open .json</button>
-  <input type="file" id="file" accept=".json,application/json" hidden>
-  <button id="reset">Reset</button>
-</header>
-<nav id="mtabs">
-  <button data-m="poly" class="on">Section</button><button data-m="tooth">Tooth</button><button data-m="3d">3D</button><button data-m="flat">Flat</button>
-</nav>
-<main>
-  <section id="p1">
-    <div class="tabs">
-      <button id="tab_poly" class="on">1 &nbsp;Cross-section</button>
-      <button id="tab_tooth">Tooth</button>
-    </div>
-    <div id="v_poly" class="view rel">
-      <div class="bar">
-        <span class="grp">
-          <button data-mode="add" title="Add vertex (A) — click on an edge to insert">Add</button>
-          <button data-mode="move" title="Move vertex (M)">Move</button>
-          <button data-mode="delete" title="Delete vertex (D, or right-click)">Delete</button>
-        </span>
-        <button id="undo" title="Undo (Ctrl/⌘-Z)">Undo</button>
-        <span class="grp"><button data-xf="rotate" title="Then drag: rotate the polygon about the origin">Rotate</button><button data-xf="homothety" title="Then drag: scale and rotate about the origin">Homothety</button><button data-xf="scale" title="Then drag: scale about the origin">Scale</button></span>
-        <span class="grp"><button id="sh_reg">Regular</button><button id="sh_star">Star</button><button id="sh_seg">Segment</button></span>
-        <label data-tip="Closed loop, or an open profile whose two ends are free edges"><input type="checkbox" id="pclosed" checked> closed</label>
-      </div>
-      <canvas id="cpoly"></canvas>
-      <div id="sdlg" class="float" hidden>
-        <div class="ftitle"><b id="sdtitle">Regular polygon</b><button id="sdclose" title="Close">×</button></div>
-        <label>sides <input id="sd_n" type="number" min="3" max="200" value="6" class="s"></label>
-        <label id="sd_rl">inner radius <input id="sd_r" type="number" min="0.05" max="0.95" step="0.05" value="0.4" class="s"></label>
-        <button id="sd_ok">OK</button>
-      </div>
-      <div class="foot"><span id="polywarn" class="bad"></span></div>
-    </div>
-    <div id="v_tooth" class="view" hidden>
-      <div class="bar">
-        <span class="grp">
-          <button data-tmode="add" title="Add vertex (A)">Add</button>
-          <button data-tmode="move" title="Move vertex (M)">Move</button>
-          <button data-tmode="delete" title="Delete vertex (D, or right-click)">Delete</button>
-        </span>
-        <button id="tundo">Undo</button>
-        <button id="tdove" title="Reset to a simple dovetail">Dovetail</button>
-        <button id="treset" title="Reset tooth shape, width, depth and glide/rotate to the defaults">Reset</button>
-      </div>
-      <canvas id="ctooth" title="Drag the dashed lines to change the tooth width and the preview strip depth"></canvas>
-      <div class="foot">
-        <label title="Teeth on the other edge: glide reflected"><input type="radio" name="tmap" value="glide"> glide</label>
-        <label title="Teeth on the other edge: rotated"><input type="radio" name="tmap" value="rotate"> rotate</label>
-        <label title="Smaller, closer teeth where the seam curves in the flat pieces (the same on both strips at a seam)"><input type="checkbox" id="tvary"> vary with curvature</label>
-        <label>by <input id="tvaryamt" type="number" min="0" max="20" step="0.5" value="2" style="width:4em"></label>
-      </div>
-    </div>
-  </section>
+<body class="cgs-app cgs-phonecanvas">
 
-  <section id="p2">
-    <div class="bar">
-      <b>2 &nbsp;Curve &amp; tube</b>
-      <span class="grp"><button id="formula" title="The curve is x(t), y(t), z(t)">Formula</button><button id="drawc" title="Draw the curve in space">Draw</button></span>
-      <label><input type="checkbox" id="t3d"> teeth</label>
-      <label title="Color each strip by its normal curvature: how sharply it bends in space"><input type="checkbox" id="curv3d"> normal curvature</label>
-      <span class="presets">
-        <button data-preset=".25t cos t|.25t sin t|.25t|2|4pi">spiral</button>
-      <button data-preset="(2+cos 3t) cos 2t|(2+cos 3t) sin 2t|sin 3t|0|2pi">knot</button>
-      <button data-preset="3cos t|3sin t|t/2|0|6pi">helix</button>
-      <button data-preset="2cos t|sin 2t|t/3|0|3pi">bend</button>
-      </span>
-    </div>
-    <canvas id="c3d"></canvas>
-    <div id="fdlg" class="float" hidden>
-      <div class="ftitle"><b>Curve formula</b><button id="fclose" title="Close">×</button></div>
-      <div class="eqs">
-        <div class="row"><span>x(t)</span><div id="in_x"></div></div>
-        <div class="row"><span>y(t)</span><div id="in_y"></div></div>
-        <div class="row"><span>z(t)</span><div id="in_z"></div></div>
-        <div class="row"><span>t from</span><div id="in_t0"></div><span>to</span><div id="in_t1"></div></div>
-      </div>
-      <div class="eqs2">
-        <label>samples <input id="in_n" class="s" type="number" min="2" max="3000"></label>
-        <label title="While a number is changed, it jumps to a value at which the curve closes up"><input type="checkbox" id="snapc"> snap to closed</label>
-      </div>
-    </div>
-    <div id="ddlg" class="float" hidden>
-      <div class="ftitle"><b>Draw curve</b><button id="dclose" title="Close">×</button></div>
-      <div class="grp"><button id="d_from" title="Start from the formula's curve">From formula</button><button id="d_undo">Undo</button></div>
-      <div class="grp"><button data-view="top">Top</button><button data-view="front">Front</button><button data-view="side">Side</button></div>
-    </div>
-  </section>
+<div class="cgs-stage" id="stage">
+  <div class="ftm-view cgs-orbit" id="v3d">
+    <canvas id="c3d" class="ftm-main" aria-label="The tube: drag to turn it"></canvas>
+    <div class="ftm-inset" id="ins_poly"><canvas id="cpoly" aria-label="Profile: the tube's cross-section"></canvas></div>
+  </div>
+  <div class="ftm-divider" id="divider" role="separator" aria-label="Drag to resize the two views"></div>
+  <div class="ftm-view" id="vflat">
+    <canvas id="cflat" class="ftm-main" aria-label="The flat pieces"></canvas>
+    <div class="ftm-inset" id="ins_tooth"><canvas id="ctooth" aria-label="Tooth: the shape of one tooth"></canvas></div>
+  </div>
+  <div class="cgs-apptitle cgs-light cgs-nolinks"><h1 class="cgs-big">Flat Tube Maker</h1></div>
+  <div id="note" role="status"></div>
+</div>
 
-  <section id="p3">
-    <div class="bar">
-      <b>3 &nbsp;Flat pieces</b>
-      <span class="grp">
-        <button data-fmode="move" title="Drag pieces; [ ] rotates the selected piece (shift = 45°)">Move</button>
-        <button data-fmode="split" title="Click pieces to cut them across (stays selected until Move)">Split</button>
-      </span>
-      <button id="resetsplit" title="Remove all splits">Reset splits</button>
-      <button id="relayout" title="Stack all pieces again">Re-stack</button>
-      <label><input type="checkbox" id="ton" checked> teeth</label>
-      <label title="Lines that stay straight when the piece is bent into place"><input type="checkbox" id="rul"> rulings</label>
-      <select id="rulmode" title="Score the rulings, or cut them as slits"><option value="score">score</option><option value="cut">cut</option></select>
-      <label>every <input id="rulstep" type="number" min="0.01" step="0.05" value="0.25" style="width:4.5em"></label>
-      <span class="sp"></span>
-      <label>1 unit = <input id="scale" type="number" step="any" value="1" style="width:5em"></label>
-      <select id="unit"><option>mm</option><option>in</option><option>px</option></select>
-      <label><input type="checkbox" id="exlabels"> label cuts</label>
-      <button id="ex_svg">SVG</button><button id="ex_dxf">DXF</button><button id="ex_eps">EPS</button>
-    </div>
-    <canvas id="cflat"></canvas>
-  </section>
-</main>
-<footer>
-  <div id="status"></div>
-</footer>
+<aside class="cgs-panel">
+  <div class="cgs-paneltitle"><h2 class="cgs-pbig">Tube</h2><h3>twisty, from<br>flat pieces</h3></div>
+  <div class="cgs-cpanels" id="cp">
+    <section class="cgs-plate cgs-cpanel" data-key="file" data-name="file">
+      <button type="button" class="cgs-ptog" data-tip="File" aria-label="File"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg></button>
+      <div class="cgs-pbody">
+        <div class="cgs-icons cgs-big">
+          <button class="cgs-ib" data-cgs-icon="save" id="save" data-tip="Save this tube (a .json file)" aria-label="Save"></button>
+          <button class="cgs-ib" data-cgs-icon="load" id="load" data-tip="Load a saved tube" aria-label="Load"></button>
+          <button class="cgs-ib" data-cgs-icon="undo" id="undo" data-tip="Undo" aria-label="Undo"></button>
+          <button class="cgs-ib" data-cgs-icon="redo" id="redo" data-tip="Redo" aria-label="Redo"></button>
+          <button class="cgs-ib" id="clear" data-tip="Start again" aria-label="Start again"></button>
+          <button class="cgs-ib cgs-fs" data-cgs-icon="fullscreen" data-tip="Full screen (F)" aria-label="Full screen"></button>
+          <button class="cgs-ib cgs-fsx" data-cgs-icon="exitFullscreen" data-tip="Exit full screen" aria-label="Exit full screen"></button>
+        </div>
+        <div class="cgs-saved" id="saved"></div>
+        <input type="file" id="file" accept=".json,application/json" hidden>
+      </div>
+    </section>
+    <section class="cgs-plate cgs-cpanel" data-key="profile" data-name="profile">
+      <button type="button" class="cgs-ptog" data-tip="Profile" aria-label="Profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg></button>
+      <div class="cgs-pbody">
+        <div id="ptools"></div>
+        <div class="ftm-row" id="pshape"></div>
+        <div class="cgs-icons cgs-well" id="pacts"></div>
+        <div id="pswitch"></div>
+      </div>
+    </section>
+    <section class="cgs-plate cgs-cpanel" data-key="curve" data-name="curve">
+      <button type="button" class="cgs-ptog" data-tip="Curve" aria-label="Curve"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17c3-12 6-12 9-5s6 7 9-5"/></svg></button>
+      <div class="cgs-pbody">
+        <div id="cmode"></div>
+        <div id="formulabox">
+          <div class="ftm-eq"><i>x</i><div id="in_x" class="cgs-editbox"></div></div>
+          <div class="ftm-eq"><i>y</i><div id="in_y" class="cgs-editbox"></div></div>
+          <div class="ftm-eq"><i>z</i><div id="in_z" class="cgs-editbox"></div></div>
+          <div class="ftm-eq"><i>t</i><div id="in_t0" class="cgs-editbox"></div><i>&hellip;</i><div id="in_t1" class="cgs-editbox"></div></div>
+          <div id="presets"></div>
+        </div>
+        <div id="drawbox" hidden><div class="cgs-icons cgs-well" id="drawacts"></div></div>
+        <div class="ftm-row" id="cview"></div>
+      </div>
+    </section>
+    <section class="cgs-plate cgs-cpanel" data-key="teeth" data-name="teeth">
+      <button type="button" class="cgs-ptog" data-tip="Teeth" aria-label="Teeth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 16h5v-3l-2-2V6h14v5l-2 2v3h5"/></svg></button>
+      <div class="cgs-pbody">
+        <div id="tswitch"></div>
+        <div id="ttools"></div>
+        <div id="tmap"></div>
+        <div class="cgs-icons cgs-well" id="tacts"></div>
+      </div>
+    </section>
+    <section class="cgs-plate cgs-cpanel" data-key="pieces" data-name="pieces">
+      <button type="button" class="cgs-ptog" data-tip="Pieces" aria-label="Pieces"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8c5-3 13-3 18 0v6c-5-3-13-3-18 0z"/><path d="M12 5.8v6"/></svg></button>
+      <div class="cgs-pbody">
+        <div id="ftools"></div>
+        <div class="cgs-icons cgs-well" id="facts"></div>
+        <div id="fswitch"></div>
+      </div>
+    </section>
+    <section class="cgs-plate cgs-cpanel" data-key="export" data-name="export">
+      <button type="button" class="cgs-ptog" data-tip="Export" aria-label="Export"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11"/><path d="M8 7l4-4 4 4"/><rect x="4" y="14" width="16" height="7" rx="1.5"/></svg></button>
+      <div class="cgs-pbody">
+        <div class="cgs-icons cgs-well" id="exacts"></div>
+        <div class="ftm-row"><input id="scale" class="cgs-editbox" inputmode="decimal" autocomplete="off" data-tip="Size of 1 unit in the exported file" aria-label="Size of 1 unit in the exported file"><div id="units"></div></div>
+      </div>
+    </section>
+    <section class="cgs-plate cgs-cpanel cgs-floatpanel" data-key="about" data-name="about">
+      <button type="button" class="cgs-ptog" data-cgs-icon="about" data-tip="About" aria-label="About"></button>
+      <div class="cgs-pbody">
+        <div class="cgs-tab" data-name="Making a tube">
+          <p>A <b>profile</b> (the small drawing over the tube) is carried along a <b>curve</b> in space without twisting. Each side of the profile sweeps out a strip that can be made from flat material; the strips are laid out on the right, ready to cut.</p>
+          <p><b>Profile.</b> Pick a tool in the Profile subpanel and work in the small drawing: add, move or delete corners, or turn and scale the whole profile about the dot, which rides on the curve. Red marks where the tube would fold through itself. A profile may be a closed loop or open.</p>
+          <p><b>Curve.</b> Type formulas for x, y, z in terms of t, or draw the curve. Rest the pointer on a number in a formula: drag it sideways or turn the wheel to change it (Shift: finer). With snap on, a number jumps to a value at which the curve closes up, and turns green.</p>
+          <p><b>Drawing the curve.</b> Drag a point to move it in the plane of the screen; turn the view to move it in depth. Click the curve to put a point in, click elsewhere to carry the curve on, right-click a point to take it out. The picked point shows its two tangent handles: drag one to shape the curve there (Alt-drag moves one side only, making a corner). Double-click a point, or use the corner button, for a sharp corner; with every point a corner the path is polygonal.</p>
+        </div>
+        <div class="cgs-tab" data-name="Teeth and pieces">
+          <p><b>Teeth</b> stitch neighboring strips together. Draw one tooth in the small drawing over the pieces; drag its dashed lines to change its width and height. The two strips at a seam get the same teeth, half a tooth apart, so they mesh. With teeth varying by curvature, they shrink where the seam bends in the flat piece, by the same amount on both strips, so they still mesh.</p>
+          <p><b>Pieces.</b> Drag a piece to move it; [ and ] turn it, the arrow keys nudge it. The split tool cuts a piece across where you click. Rulings are the lines that stay straight when a piece is bent into place: score them, or cut them as slits.</p>
+          <p><b>Export</b> the pieces as SVG, DXF or EPS. Cuts are red, scores green, labels blue.</p>
+          <p>Drag the corners of either small drawing to resize it, and the bar between the two views to share the space.</p>
+        </div>
+      </div>
+    </section>
+  </div>
+</aside>
+
 <script src="js/expr.js"></script>
 <script src="js/geom.js"></script>
 <script src="js/scrub.js"></script>
@@ -151,9 +134,10 @@
 <script src="js/label.js"></script>
 <script src="js/teeth.js"></script>
 <script src="js/toothedit.js"></script>
+<script src="js/glyphs.js"></script>
 <script src="js/app.js"></script>
 <script src="https://chaimgoodmanstrauss.com/gallery-button.js" defer></script>
 <script src="https://chaimgoodmanstrauss.com/cgs-visit.js" data-app="flat-tube-maker" defer></script>
-<script src="https://chaimgoodmanstrauss.com/under-construction.js" data-pos="bottom-left" defer></script>
+<script src="https://chaimgoodmanstrauss.com/under-construction.js" defer></script>
 </body>
 </html>
