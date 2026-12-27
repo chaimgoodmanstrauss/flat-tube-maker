@@ -7,8 +7,9 @@ window.FTM = window.FTM || {};
 (function () {
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
-  FTM.ToothEditor = function (canvas, state, onChange) {
-    const view = { s: 0 };
+  // view: { s } pixels per unit, shared with the profile drawing so that their units agree
+  FTM.ToothEditor = function (canvas, state, onChange, view) {
+    view = view || { s: 0 };
     let mode = 'add', hover = null, drag = null, inside = false;
     const T = () => state.tooth;
     const size = () => { const r = canvas.getBoundingClientRect(); return [r.width, r.height]; };
@@ -89,7 +90,7 @@ window.FTM = window.FTM || {};
     canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
     canvas.addEventListener('pointerenter', () => { inside = true; });
     canvas.addEventListener('pointerleave', () => { inside = false; hover = null; draw(); });
-    canvas.addEventListener('wheel', e => { e.preventDefault(); view.s = Math.max(1, Math.min(1e5, view.s * Math.exp(-e.deltaY * 0.0015))); draw(); }, { passive: false });
+    canvas.addEventListener('wheel', e => { e.preventDefault(); view.s = Math.max(8, Math.min(5000, view.s * Math.exp(-e.deltaY * 0.0015))); if (view.changed) view.changed(); else draw(); }, { passive: false });
     document.addEventListener('keydown', e => {
       if (!inside || e.metaKey || e.ctrlKey || e.altKey || /input|textarea|select/i.test(document.activeElement.tagName)) return;
       if (e.key === 'Delete' || e.key === 'Backspace') { if (hover && hover.v) del(hover.v); }
@@ -97,8 +98,8 @@ window.FTM = window.FTM || {};
     });
 
     function draw() {
+      if (!canvas.offsetParent || !(view.s > 0)) return; // not on screen (its subpanel is folded), or no scale yet
       const { ctx, w: W, h: H } = FTM.fitCanvas(canvas);
-      if (!view.s) api.fit();
       ctx.fillStyle = css('--panel'); ctx.fillRect(0, 0, W, H);
       const tw = T().w, D = T().D, o = org();
       const kMax = Math.ceil(W / 2 / view.s / tw) + 1;
@@ -131,11 +132,7 @@ window.FTM = window.FTM || {};
         ctx.beginPath(); ctx.arc(s[0], s[1], end ? 3 : on ? 6 : 4, 0, 7);
         ctx.fillStyle = end ? css('--axis') : css('--vertex'); ctx.fill();
       });
-      // unit length
-      ctx.font = `16.5px ${getComputedStyle(document.documentElement).getPropertyValue('--cgs-font')}`; ctx.strokeStyle = ctx.fillStyle = css('--axis'); ctx.lineWidth = 1.5;
-      const x0 = W - 12 - view.s;
-      ctx.beginPath(); ctx.moveTo(x0, H - 14); ctx.lineTo(W - 12, H - 14); ctx.moveTo(x0, H - 18); ctx.lineTo(x0, H - 10); ctx.moveTo(W - 12, H - 18); ctx.lineTo(W - 12, H - 10); ctx.stroke();
-      ctx.fillText('1', x0, H - 24);
+      if (api.overlay) api.overlay(ctx, W, H);
     }
 
     const api = {
@@ -144,11 +141,11 @@ window.FTM = window.FTM || {};
       setMap(m) { pushUndo(); T().mode = m; onChange(); },
       setPts(p) { pushUndo(); T().pts = p; onChange(); },
       reset() { pushUndo(); state.tooth = Object.assign(FTM.teeth.defaults(), { on: T().on, vary: T().vary, varyAmt: T().varyAmt }); onChange(); api.fit(); },
-      fit() {
-        const [W, H] = size(), hy = Math.max(0.05, ...T().pts.map(p => p[1]));
-        view.s = Math.max(1, Math.min(W / (3.2 * T().w), 0.8 * H / (T().D + 2.2 * hy)));
-        if (canvas.offsetParent) draw();
+      fitScale(W0, H0) {
+        const [W, H] = W0 ? [W0, H0] : size(), hy = Math.max(0.05, ...T().pts.map(p => p[1]));
+        return W < 20 || H < 20 ? null : Math.max(1, Math.min(W / (3.2 * T().w), 0.8 * H / (T().D + 2.2 * hy)));
       },
+      fit() { if (view.fit) view.fit(); else { const f = api.fitScale(); if (f) view.s = f; if (canvas.offsetParent) draw(); } },
     };
     api.setMode('add');
     return api;

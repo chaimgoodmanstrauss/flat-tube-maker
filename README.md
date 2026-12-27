@@ -3,10 +3,13 @@
 Open `index.html` (no build; loads the UI kit, `cgs-ui.css` / `cgs-ui.js`, from the site). Leopard layout.
 
 **Views** (the stage): the tube in 3D on the left, the flat pieces on the right, a bar between them to drag. Over each, a
-small drawing whose corners drag to resize it: the **profile** (cross-section) over the tube, the **tooth** over the pieces.
+small drawing, always there: the **profile** (cross-section) over the tube, the **tooth** over the pieces, at one shared
+scale so their units agree. A drawing is moved by the hand (a drag away from its path) and resized by its corners; the
+button at its upper right pops its tools out beside it in one column. Every drawing has a ruler at its lower right
+(`js/ruler.js`): drag it to change its length; it snaps to 1-2-5 lengths.
 
-**Panel** (subpanels): File (save / load `.json`, undo / redo of whole states, start again, saved tray), Profile, Curve,
-Teeth, Pieces, Export (SVG / DXF R12 / EPS; cut paths joined, corners rounded 0.2 mm), About (info palette).
+**Panel** (subpanels, one unfolded at a time: the kit's `cpanels({ single: true })`): File (save / load `.json`, undo / redo of
+whole states, start again, saved tray), Curve, Pieces, Export (SVG / DXF R12 / EPS; cut paths joined, corners rounded 0.2 mm), About.
 
 - **Profile**: a closed loop or an open path (`polygon.closed === false`; its two end edges are free: no teeth) in the (U,V)
   plane of the sweep frame; the dot is the curve point. Add / move / delete a corner, turn / homothety / scale about the dot;
@@ -19,9 +22,11 @@ Teeth, Pieces, Export (SVG / DXF R12 / EPS; cut paths joined, corners rounded 0.
     (smooth, handles from the neighbors) or `{ i, o }`, the two tangent handles, which may differ (a corner; both zero = a
     sharp corner, all zero = a polygonal path). Points move in the plane of the screen. `FTM.sampleDrawn` (`js/geom.js`).
   The profile is swept in a Bishop (rotation-minimizing) frame, computed by double reflection.
-- **Normal curvature** (Curve subpanel): each strip colored by dT/ds . n, how sharply it bends in space.
-- **Rulings** (Pieces subpanel): lines of constant s, straight in space and in the flat; scored (layer SCORE, edge to
-  edge) or cut (layer SLIT, slits that stop short of the edges).
+- **Normal curvature** (Curve subpanel) and **rulings** (Pieces subpanel) are one tool with two switches that go on and off
+  together: the tube's strips colored by dT/ds . n (how sharply each bends in space), and on the flat pieces the rulings
+  (lines of constant s, straight in space and in the flat), drawn stronger where the piece bends more. Exported scored
+  (layer SCORE, edge to edge) or cut (layer SLIT, slits that stop short of the edges).
+- **Teeth**: one switch (the tooth drawing's tools) for the flat pieces and the tube.
 - Cmd-Opt-C copies the state; `window.flatTubeMaker.applyState(state)` loads one.
 
 ## Strip coordinates

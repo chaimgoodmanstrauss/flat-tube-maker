@@ -10,11 +10,18 @@
 .ftm-main { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 .ftm-divider { flex: 0 0 7px; cursor: col-resize; background: var(--cgs-border, #d5d5d0); touch-action: none; }
 .ftm-divider:hover, .ftm-divider.on { background: #b8bcc6; }
-/* the small drawings over the views: the profile over the tube, the tooth over the pieces */
-.ftm-inset { position: absolute; top: 14px; right: 14px; z-index: 2; line-height: 0; background: var(--panel); border: 1px solid var(--cgs-border, #d5d5d0);
+/* the small drawings over the views: the profile over the tube, the tooth over the pieces; each with a button at its
+   upper right that pops its tools out beside it in one column */
+.ftm-inset { position: absolute; top: 26px; right: 26px; z-index: 2; line-height: 0; background: var(--panel); border: 1px solid var(--cgs-border, #d5d5d0);
   border-radius: 10px; box-shadow: 0 3px 12px rgba(0,0,0,.14); }
 .ftm-inset canvas { display: block; width: 250px; height: 250px; border-radius: 10px; touch-action: none; }
 #ctooth { width: 320px; height: 210px; cursor: crosshair; }
+.ftm-popbtn { position: absolute; z-index: 3; }
+.ftm-strip { position: absolute; z-index: 4; box-sizing: border-box; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.ftm-strip[hidden] { display: none; }
+.ftm-strip .ftm-row { flex-direction: column; }
+.ftm-strip .cgs-icons { --cgs-cols: 1; }
+#cpoly.cgs-pan, #ctooth.cgs-pan { cursor: grab !important; } #cpoly.cgs-dragging, #ctooth.cgs-dragging { cursor: grabbing !important; }
 #cpoly[data-mode=add], #cpoly[data-mode=xform] { cursor: crosshair; } #cpoly[data-mode=move] { cursor: default; } #cpoly[data-mode=delete] { cursor: not-allowed; }
 #cflat[data-mode=split] { cursor: crosshair; }
 #note { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 3; max-width: 70%; padding: 5px 12px; border-radius: 8px;
@@ -22,11 +29,16 @@
 #note:empty { display: none; }
 
 /* panel rows */
-.cgs-pbody > * + * { margin-top: 8px; }
+/* more room in the side panel (user, 2026-12-27: "put some more whitespace there too"): under the headline, between the keys and
+   the unfolded subpanel, round and between a subpanel's rows. Spacing only; the controls are the kit's. */
+aside.cgs-panel .cgs-paneltitle { margin-bottom: 30px; }
+aside.cgs-panel .cgs-cpanels > .cgs-cpanel { margin-bottom: 24px; }
+aside.cgs-panel .cgs-pbody { padding: 8px 6px 16px; }
+.cgs-pbody > * + * { margin-top: 18px; }
 .ftm-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .ftm-row:empty { display: none; }
 .ftm-row > .cgs-icons { flex: 1; }
-#formulabox > * + *, #drawbox > * + * { margin-top: 8px; }
+#formulabox > * + *, #drawbox > * + * { margin-top: 12px; }
 .ftm-eq { display: flex; gap: 8px; align-items: center; }
 .ftm-eq > i { flex: none; width: 14px; text-align: center; color: var(--cgs-text-muted, #777); font-size: var(--cgs-text-size); }
 #scale { width: 5.5em; flex: none; font: inherit; font-size: var(--cgs-text-size); padding: 6px 8px; box-sizing: border-box; background: #fff; }
@@ -41,13 +53,12 @@
 .scrub .num.snapped { box-shadow: 0 0 0 1.5px #2a8; background: rgba(40,170,130,.22); }
 .scrub input.scrubedit { width: 100%; border: 0; padding: 0; margin: 0; background: transparent; font: inherit; color: inherit; outline: none; }
 
-.cgs-palette p { margin: 0 0 12px; }
+.ftm-about { font-size: var(--cgs-small); line-height: 1.4; } .ftm-about p { margin: 0 0 12px; }
 
 @media (max-width: 700px) {
   #stage { flex-direction: column; }
   .ftm-divider { flex-basis: 5px; cursor: row-resize; }
-  .ftm-inset { top: 8px; right: 8px; }
+  .ftm-inset { top: 16px; right: 16px; }
   .ftm-inset canvas { width: 120px !important; height: 120px !important; }
   #ctooth { width: 150px !important; height: 110px !important; }
 }
-#cpoly.cgs-pan, #ctooth.cgs-pan { cursor: grab !important; } #cpoly.cgs-dragging, #ctooth.cgs-dragging { cursor: grabbing !important; }

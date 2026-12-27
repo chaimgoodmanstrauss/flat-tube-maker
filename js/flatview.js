@@ -23,6 +23,7 @@ window.FTM = window.FTM || {};
   FTM.FlatView = function (canvas, cb) {
     const host = canvas.parentElement;
     const v = { cx: 0, cy: 0, s: 10 };
+    let curv = null;
     let padTop = 0; // screen px at the top kept clear when fitting (the tooth drawing sits there)
     let space = false, pieces = [], mode = 'move', sel = null, op = null, hov = null, away = true;
 
@@ -71,14 +72,15 @@ window.FTM = window.FTM || {};
           if (path.layer === 'CUT') { ctx.fillStyle = FTM.pieceColor(pc.edge, 0.88); ctx.fill(); }
           const rl = path.layer === 'SCORE' || path.layer === 'SLIT';
           ctx.strokeStyle = path.layer === 'CUT' ? FTM.pieceColor(pc.edge, 0.3) : path.layer === 'OVERLAP' ? '#e60' : path.layer === 'SCORE' ? '#0a0' : path.layer === 'SLIT' ? '#e22' : '#06f';
-          ctx.lineWidth = rl ? 0.8 : path.layer === 'OVERLAP' ? 1.8 : isSel ? 2.8 : 1.3; ctx.stroke();
+          ctx.lineWidth = rl ? 0.8 : path.layer === 'OVERLAP' ? 1.8 : isSel ? 2.8 : 1.3;
+          if (rl && curv !== null) { // stronger where the strip bends more, red one way and blue the other
+            const a = curv ? Math.pow(Math.min(1, Math.abs(path.k || 0) / curv), 0.55) : 0;
+            ctx.lineWidth = 0.7 + 3.2 * a; ctx.strokeStyle = `hsl(${path.k > 0 ? 4 : 222}, ${Math.round(100 * Math.min(1, 1.3 * a))}%, ${Math.round(72 - 30 * a)}%)`;
+          }
+          ctx.stroke();
         }
       });
-      const target = 80 / v.s, e = Math.pow(10, Math.floor(Math.log10(target))), f = target / e;
-      const bar = (f < 2 ? 1 : f < 5 ? 2 : 5) * e;
-      ctx.strokeStyle = css('--text'); ctx.fillStyle = css('--text'); ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(14, H - 16); ctx.lineTo(14 + bar * v.s, H - 16); ctx.stroke();
-      ctx.fillText(String(+bar.toPrecision(2)), 14, H - 24);
+      if (api.overlay) api.overlay(ctx, W, H);
     }
 
     canvas.addEventListener('pointerdown', e => {
@@ -146,11 +148,15 @@ window.FTM = window.FTM || {};
       onEnd() { const pc = picked(); if (pc) cb.placed(pc); },
     });
 
-    return {
+    const api = {
       draw, setPieces, fit, rotateSel,
+      get scale() { return v.s; },
+      // curv: rulings drawn by the strip's normal curvature there (kmax = the curvature shown strongest), as the tube's colors
+      setCurv(on, kmax) { curv = on ? kmax || 0 : null; draw(); },
       get picked() { return sel; },
       setPad(top) { padTop = top; },
       setMode(m) { mode = m; canvas.dataset.mode = m; cursor(); },
     };
+    return api;
   };
 })();

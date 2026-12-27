@@ -71,7 +71,7 @@ window.FTM = window.FTM || {};
         const S = Q.map(r => r.map(pr));
         const faces = [];
         let kmax = 0;
-        if (opt.curv && model.kn) { const all = model.kn.flat().map(Math.abs).sort((a, b) => a - b); kmax = all[Math.floor(0.97 * (all.length - 1))] || 0; }
+        if (opt.curv && model.kn) kmax = model.kmax || 0;
         for (let j = 0; j < ne; j++) {
           const a = S[j], b = S[(j + 1) % m];
           for (let i = 0; i < N; i++) {
@@ -124,6 +124,7 @@ window.FTM = window.FTM || {};
           ctx.fillStyle = k.ghost ? '#fff' : '#e33'; ctx.fillRect(k.s[0] - 4.5, k.s[1] - 4.5, 9, 9); ctx.strokeRect(k.s[0] - 4.5, k.s[1] - 4.5, 9, 9);
         }
       }
+      if (api.overlay) api.overlay(ctx, W, H);
     }
 
     // the tangent handles of the picked anchor, on screen: [{ side: 'i' | 'o', s: [x, y], p: point in space, ghost }]
@@ -242,8 +243,9 @@ window.FTM = window.FTM || {};
       if (e.key === 'Delete' || e.key === 'Backspace') { removePt(sel); e.preventDefault(); }
     });
 
-    return {
+    const api = {
       draw, setModel, opt,
+      scale() { const [W, H] = size(); return Math.min(W, H) / (2.3 * R) * cam.zoom; }, // screen px per unit at the middle of the model
       setTeeth(t) { teeth = t; draw(); },
       getCam: () => ({ ...cam }), setCam(c) { if (c) Object.assign(cam, c); },
       handles() { const [W, H] = size(); return knobs(proj(W, H)).map(k => ({ side: k.side, x: k.s[0], y: k.s[1], ghost: !!k.ghost })); }, // where the picked anchor's handles are on the canvas
@@ -257,5 +259,6 @@ window.FTM = window.FTM || {};
       },
       setView(name) { Object.assign(cam, { top: { yaw: 0, pitch: 1.55 }, front: { yaw: 0, pitch: 0 }, side: { yaw: Math.PI / 2, pitch: 0 } }[name]); cam.zoom = 1; framed = false; if (model) setModel(model); else draw(); },
     };
+    return api;
   };
 })();

@@ -29,9 +29,22 @@ window.FTM = window.FTM || {};
     return false;
   };
 
-  FTM.PolyEditor = function (canvas, state, onChange) {
-    const view = { s: 160 };     // pixels per unit; origin is always the panel center
+  // view: { s } pixels per unit, shared with the tooth drawing so that their units agree (view.changed() redraws both)
+  FTM.PolyEditor = function (canvas, state, onChange, view) {
+    view = view || { s: 160 };   // the origin is always the center of the drawing
+    let sel = -1; // the picked corner: the one last pressed or added
     let neg = [], mode = 'add', hover = -1, drag = -1, xform = null, xs = null, inside = false, bad = false;
+    // Resting on a corner (user, 2026-12-27): after REST_TURN ms the pointer becomes a shallow arc about the origin mark and a
+    // drag turns the whole profile; after REST_HOMO ms a shallow piece of spiral, and a drag turns and scales it (homothety).
+    // Moving off the corner puts things back. Before that, a drag moves the corner as ever.
+    const REST_TURN = 700, REST_HOMO = 1800;
+    let rest = null, restT = [], mpos = null; // rest: 'rotate' | 'homothety' while the pointer has rested on a corner
+    function setRest(k) { rest = k; canvas.style.cursor = k ? 'none' : ''; draw(); }
+    function restOn(i) { // the pointer came onto corner i (or left: i < 0)
+      restT.forEach(clearTimeout); restT = [];
+      if (rest) setRest(null);
+      if (i >= 0 && mode !== 'delete' && !xform) restT = [setTimeout(() => setRest('rotate'), REST_TURN), setTimeout(() => setRest('homothety'), REST_HOMO)];
+    }
     const poly = () => state.polygon;
     const isOpen = () => state.polygon.closed === false;
     const toScr = (p, W, H) => [W / 2 + p[0] * view.s, H / 2 - p[1] * view.s];
@@ -69,9 +82,21 @@ window.FTM = window.FTM || {};
       return true;
     }
     function pushUndo() {} // undo is the app's: it keeps whole states
+    // A new corner put down away from every edge. Closed profile: after the last corner. Open profile: it carries on from
+    // the picked end (the corner last pressed or added), if that is an end; with no end picked, from the nearer end.
+    function addEnd(w) {
+      const pts = poly().pts, n = pts.length;
+      let first = false;
+      if (isOpen() && n) {
+        const d = q => Math.hypot(q[0] - w[0], q[1] - w[1]);
+        first = sel === 0 ? true : sel === n - 1 ? false : d(pts[0]) < d(pts[n - 1]);
+      }
+      if (first) { pts.unshift(w); sel = 0; } else { pts.push(w); sel = pts.length - 1; }
+      return sel;
+    }
     function remove(i) {
       if (poly().pts.length <= 2) return;
-      pushUndo(); poly().pts.splice(i, 1); hover = -1; onChange();
+      pushUndo(); poly().pts.splice(i, 1); hover = -1; sel = sel === i ? -1 : sel > i ? sel - 1 : sel; onChange();
     }
 
     canvas.addEventListener('contextmenu', e => { e.preventDefault(); const [x, y] = mouse(e); const i = hit(x, y); if (i >= 0) remove(i); });
@@ -87,28 +112,37 @@ window.FTM = window.FTM || {};
       // well away from the path the pointer is the hand: a drag there moves the whole drawing (the app does it);
       // a click there still adds a corner with the add tool
       if (api.onAway && away(x, y)) {
-        api.onAway(e, mode === 'add' ? () => { P.pts.push(toWorld(x, y, W, H)); onChange(); } : null);
+        api.onAway(e, mode === 'add' ? () => { addEnd(toWorld(x, y, W, H)); onChange(); } : null);
         return;
       }
       const i = hit(x, y);
+      if (rest && i >= 0) { // rested on a corner: this drag turns (or turns and scales) the whole profile about the origin
+        const w = toWorld(x, y, W, H), r = Math.hypot(w[0], w[1]);
+        restT.forEach(clearTimeout); restT = [];
+        if (r > 1e-6) { xs = { a: Math.atan2(w[1], w[0]), r, pts: P.pts.map(p => p.slice()), kind: rest }; canvas.setPointerCapture(e.pointerId); }
+        return;
+      }
+      restT.forEach(clearTimeout); restT = [];
       if (mode === 'delete') { if (i >= 0) remove(i); return; }
       if (mode === 'move' && i < 0) return;
       pushUndo();
-      if (i >= 0) drag = i;
+      if (i >= 0) { drag = sel = i; draw(); }
       else { // add
         const w = toWorld(x, y, W, H), np = w;
         const ed = nearestEdge(x, y);
-        if (ed) { P.pts.splice(ed.j + 1, 0, np); drag = ed.j + 1; }
-        else { P.pts.push(np); drag = P.pts.length - 1; }
+        if (ed) { P.pts.splice(ed.j + 1, 0, np); drag = sel = ed.j + 1; }
+        else drag = addEnd(np);
         onChange();
       }
       canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener('pointermove', e => {
       const [x, y] = mouse(e), [W, H] = size();
+      mpos = [x, y];
       if (xs) {
-        const w = toWorld(x, y, W, H), r = Math.hypot(w[0], w[1]), da = xform === 'scale' ? 0 : Math.atan2(w[1], w[0]) - xs.a;
-        const k = xform === 'rotate' ? 1 : Math.max(0.02, r / xs.r), c = Math.cos(da) * k, s = Math.sin(da) * k;
+        const kind = xs.kind || xform;
+        const w = toWorld(x, y, W, H), r = Math.hypot(w[0], w[1]), da = kind === 'scale' ? 0 : Math.atan2(w[1], w[0]) - xs.a;
+        const k = kind === 'rotate' ? 1 : Math.max(0.02, r / xs.r), c = Math.cos(da) * k, s = Math.sin(da) * k;
         poly().pts = xs.pts.map(p => [c * p[0] - s * p[1], s * p[0] + c * p[1]]);
         onChange();
       } else if (drag >= 0) {
@@ -118,18 +152,18 @@ window.FTM = window.FTM || {};
       } else {
         const h = hit(x, y);
         canvas.classList.toggle('cgs-pan', !!api.onAway && !xform && away(x, y));
-        if (h !== hover) { hover = h; draw(); }
+        if (h !== hover) { hover = h; restOn(h); draw(); } else if (rest) draw();
       }
     });
-    const end = () => { drag = -1; xs = null; };
+    const end = () => { const was = xs && xs.kind; drag = -1; xs = null; if (was) { hover = -1; setRest(null); } };
     canvas.addEventListener('pointerenter', () => { inside = true; });
     canvas.addEventListener('pointerup', end);
     canvas.addEventListener('pointercancel', end);
-    canvas.addEventListener('pointerleave', () => { inside = false; hover = -1; draw(); });
+    canvas.addEventListener('pointerleave', () => { inside = false; hover = -1; if (!xs) restOn(-1); draw(); });
     canvas.addEventListener('wheel', e => {
       e.preventDefault();
       view.s = Math.max(8, Math.min(5000, view.s * Math.exp(-e.deltaY * 0.0015)));
-      draw();
+      if (view.changed) view.changed(); else draw();
     }, { passive: false });
 
     document.addEventListener('keydown', e => {
@@ -139,6 +173,7 @@ window.FTM = window.FTM || {};
     });
 
     function draw() {
+      if (!canvas.offsetParent || !(view.s > 0)) return; // not on screen (its subpanel is folded), or no scale yet
       const { ctx, w: W, h: H } = FTM.fitCanvas(canvas);
       ctx.fillStyle = css('--panel'); ctx.fillRect(0, 0, W, H);
       const ox = W / 2, oy = H / 2;
@@ -159,14 +194,6 @@ window.FTM = window.FTM || {};
       }
       // origin
       ctx.fillStyle = css('--axis'); ctx.beginPath(); ctx.arc(ox, oy, 4, 0, 7); ctx.fill();
-      // unit scale bar (1, 2, 5 x 10^k units)
-      const raw = 80 / view.s, e = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / e;
-      const bar = (f < 2 ? 1 : f < 5 ? 2 : 5) * e;
-      ctx.strokeStyle = css('--axis'); ctx.fillStyle = css('--axis'); ctx.lineWidth = 1.5; ctx.font = `16.5px ${getComputedStyle(document.documentElement).getPropertyValue('--cgs-font')}`;
-      const x0 = W - 12 - bar * view.s, x1 = W - 12;   // lower right: the gallery button sits at the lower left
-      ctx.beginPath(); ctx.moveTo(x0, H - 14); ctx.lineTo(x1, H - 14);
-      ctx.moveTo(x0, H - 18); ctx.lineTo(x0, H - 10); ctx.moveTo(x1, H - 18); ctx.lineTo(x1, H - 10); ctx.stroke();
-      ctx.fillText(String(+bar.toPrecision(2)), x0, H - 24);
       // polygon: edges and vertices only
       const { pts } = poly(), n = pts.length;
       bad = FTM.selfIntersects(pts, isOpen());
@@ -178,8 +205,26 @@ window.FTM = window.FTM || {};
         sp.forEach((p, i) => {
           ctx.beginPath(); ctx.arc(p[0], p[1], i === hover || i === drag ? 6 : 4, 0, 7);
           ctx.fillStyle = css('--vertex'); ctx.fill();
+          if (i === sel) { ctx.beginPath(); ctx.arc(p[0], p[1], 8.5, 0, 7); ctx.strokeStyle = css('--vertex'); ctx.lineWidth = 1.5; ctx.stroke(); } // the picked corner
         });
       }
+      // the pointer after resting on a corner: a shallow arc about the origin (turn), or a shallow piece of spiral (turn and scale)
+      if (rest && mpos) {
+        const dx = mpos[0] - ox, dy = mpos[1] - oy, R = Math.hypot(dx, dy), a0 = Math.atan2(dy, dx);
+        if (R > 8) {
+          const half = Math.min(0.7, 30 / R), kk = rest === 'homothety' ? 0.38 : 0, pt = t => { const r = R * Math.exp(kk * t); return [ox + r * Math.cos(a0 + t), oy + r * Math.sin(a0 + t)]; };
+          const path = () => { ctx.beginPath(); for (let j = 0; j <= 16; j++) { const q = pt(-half + 2 * half * j / 16); j ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }
+            for (const sg of [-1, 1]) { // an arrowhead at each end, along the curve
+              const e = pt(sg * half), b = pt(sg * (half - 0.01)), ux = e[0] - b[0], uy = e[1] - b[1], l = Math.hypot(ux, uy) || 1, tx = ux / l, ty = uy / l;
+              ctx.moveTo(e[0] - 8 * tx - 5 * ty, e[1] - 8 * ty + 5 * tx); ctx.lineTo(e[0], e[1]); ctx.lineTo(e[0] - 8 * tx + 5 * ty, e[1] - 8 * ty - 5 * tx);
+            } };
+          ctx.save(); ctx.lineCap = ctx.lineJoin = 'round';
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; path(); ctx.stroke();
+          ctx.strokeStyle = '#111'; ctx.lineWidth = 2; path(); ctx.stroke();
+          ctx.restore();
+        }
+      }
+      if (api.overlay) api.overlay(ctx, W, H);
     }
 
     const api = {
@@ -193,13 +238,16 @@ window.FTM = window.FTM || {};
       },
       get bad() { return bad; },
       setNeg(h) { neg = h; },
-      setPolygon(np, noUndo) { if (!noUndo) pushUndo(); state.polygon = np; onChange(); api.fit(); },
+      setPolygon(np, noUndo) { if (!noUndo) pushUndo(); state.polygon = np; sel = -1; onChange(); api.fit(); },
       setClosed(c) { pushUndo(); if (c) delete poly().closed; else poly().closed = false; onChange(); },
-      fit() {
-        const [W, H] = size(); let mx = 0.25, my = 0.25;
+      // the scale at which the profile fills the drawing (null while the drawing is not on screen)
+      fitScale(W0, H0) {
+        const [W, H] = W0 ? [W0, H0] : size(); let mx = 0.25, my = 0.25;
+        if (W < 20 || H < 20) return null;
         for (const p of poly().pts) { mx = Math.max(mx, Math.abs(p[0])); my = Math.max(my, Math.abs(p[1])); }
-        view.s = 0.8 * Math.min(W / 2 / mx, H / 2 / my); draw();
+        return 0.8 * Math.min(W / 2 / mx, H / 2 / my);
       },
+      fit() { if (view.fit) view.fit(); else { const f = api.fitScale(); if (f) view.s = f; draw(); } },
     };
     api.setTool('add');
     return api;

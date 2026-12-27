@@ -163,12 +163,13 @@ window.FTM = window.FTM || {};
         if (rul) {
           const rs = Math.max(+rul.step || 0.25, (s1 - s0) / 600), f = rul.mode === 'cut' ? 0.8 : 1;
           for (let j = Math.floor(s0 / rs + 1e-9) + 1; j * rs < s1 - 1e-9; j++)
-            local.paths.push({ layer: rul.mode === 'cut' ? 'SLIT' : 'SCORE', closed: false, pts: [tf(FTM.flatPt(st, j * rs, w2 * f)), tf(FTM.flatPt(st, j * rs, -w2 * f))] });
+          { const [k, u] = FTM.at(st, j * rs); // k: the strip's normal curvature at this ruling (how sharply it bends here)
+            local.paths.push({ layer: rul.mode === 'cut' ? 'SLIT' : 'SCORE', closed: false, k: st.kn[k] * (1 - u) + st.kn[k + 1] * u, pts: [tf(FTM.flatPt(st, j * rs, w2 * f)), tf(FTM.flatPt(st, j * rs, -w2 * f))] }); }
         }
         if (ctx.labels) local.paths.push(...FTM.labelPaths(label, local.A, local.B));
         const pc = {
           key: st.edge + ':' + Math.round(s0 / (tw / 2)), edge: st.edge, s0, s1, sv, id: pieces.length, label, teeth, local,
-          xf: null, rails: {}, paths: local.paths.map(p => ({ layer: p.layer, closed: p.closed, pts: [] })), bbox: null,
+          xf: null, rails: {}, paths: local.paths.map(p => ({ layer: p.layer, closed: p.closed, k: p.k, pts: [] })), bbox: null,
         };
         pc.apply = function () {
           const { x, y, rot: r } = pc.xf, c = Math.cos(r), s = Math.sin(r);

@@ -49,8 +49,22 @@
     placed(pc) { state.layout[pc.key] = Object.assign({}, pc.xf); touch(); },
     hover(edge) { view3d.opt.hi = edge; view3d.draw(); },
   });
-  const editor = FTM.PolyEditor($('cpoly'), state, () => { schedule(); });
-  const tedit = FTM.ToothEditor($('ctooth'), state, () => { scheduleB(); });
+  // the profile and the tooth are drawn at one scale, so their units agree: zooming either zooms both
+  const shared = { s: 0 };
+  const editor = FTM.PolyEditor($('cpoly'), state, () => { schedule(); }, shared);
+  const tedit = FTM.ToothEditor($('ctooth'), state, () => { scheduleB(); }, shared);
+  shared.changed = () => { editor.draw(); tedit.draw(); };
+  shared.fit = () => { // the largest scale at which both fit their drawings
+    const f = [editor.fitScale(), tedit.fitScale()].filter(Boolean);
+    if (f.length) shared.s = Math.min(...f);
+    shared.changed();
+  };
+  // a ruler at the lower right of every drawing
+  const rulerStore = { len: null }; // the profile's and the tooth's: one length
+  const ruler = (canvas, key, scale, redraw, store) => FTM.Ruler(canvas, { key: 'flat-tube-maker-ruler-' + key, scale, redraw, store });
+  const rulers = { poly: ruler($('cpoly'), 'edit', () => shared.s, () => shared.changed(), rulerStore), tooth: ruler($('ctooth'), 'edit', () => shared.s, () => shared.changed(), rulerStore),
+    tube: ruler($('c3d'), 'tube', () => view3d.scale(), () => view3d.draw()), flat: ruler($('cflat'), 'flat', () => flat.scale, () => flat.draw()) };
+  editor.overlay = rulers.poly.draw; tedit.overlay = rulers.tooth.draw; view3d.overlay = rulers.tube.draw; flat.overlay = rulers.flat.draw;
 
   function schedule() { dirtyA = true; scheduleB(); }
   function scheduleB() { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; recompute(); }); } }
@@ -80,7 +94,8 @@
     const Q = FTM.sweep(poly, cur.P, fr.U, fr.V);
     editor.setNeg(FTM.negVolume(cur.P, fr.U, fr.V));
     strips = FTM.buildStrips(poly, cur.P, cur.T, fr.U, fr.V, closed);
-    model = { P: cur.P, T: cur.T, U: fr.U, V: fr.V, Q, closed, kn: strips.map(st => st.kn), seg: cur.seg };
+    const all = strips.flatMap(st => st.kn.map(Math.abs)).sort((a, b) => a - b); // the curvature shown strongest: nearly the largest
+    model = { P: cur.P, T: cur.T, U: fr.U, V: fr.V, Q, closed, kn: strips.map(st => st.kn), kmax: all[Math.floor(0.97 * (all.length - 1))] || 0, seg: cur.seg };
     notes.poly = res !== drawn ? `The profile crosses itself: its ${poly.length}-sided outline is used` : '';
   }
 
@@ -97,6 +112,7 @@
       view3d.setModel(null);
       notes.error = e.message;
     }
+    flat.setCurv(!!state.view.curv, model && model.kmax);
     flat.setPieces(pieces, refit); refit = false;
     editor.draw(); tedit.draw(); note();
     touch();
@@ -114,7 +130,7 @@
     Object.keys(state).forEach(k => delete state[k]);
     Object.assign(state, DEFAULT(), s);
     if (cam && !o.keepCam) view3d.setCam(cam);
-    sync(); refit = !o.keepCam; schedule();
+    sync(); refit = !o.keepCam; if (!o.keepCam) shared.fit(); schedule();
     if (!o.keepHist) { clearTimeout(histT); histT = setTimeout(settle, 0); }
   }
   function undo() { settle(); if (hist.length < 2) return; redo.push(hist.pop()); adopt(JSON.parse(hist[hist.length - 1]), { keepCam: true, keepHist: true }); lock = true; buttons(); }
@@ -127,7 +143,7 @@
   });
 
   // ---- Profile ----
-  const ptools = cgsUI.choices({ el: '#ptools', value: 'add', cols: 3, onPick: k => editor.setTool(k), items: [
+  const ptools = cgsUI.choices({ el: '#ptools', value: 'add', cols: 1, onPick: k => editor.setTool(k), items: [
     { key: 'add', name: 'Add a corner', tip: 'click an edge, or beyond the end (A)', icon: g.add },
     { key: 'move', name: 'Move a corner', tip: 'M', icon: g.move },
     { key: 'delete', name: 'Delete a corner', tip: 'D, or right-click', icon: g.del },
@@ -152,7 +168,7 @@
   act(pacts, g.G('<path d="M20 5l13 7.5v15L20 35 7 27.5v-15z"/>'), 'Regular polygon', () => { starOn = false; makeShape(); });
   act(pacts, g.star, 'Star', () => { starOn = true; makeShape(); });
   act(pacts, g.segment, 'Segment: a single strip', () => { refit = true; editor.setPolygon({ pts: [[-R0, 0], [R0, 0]], closed: false }); pswitch.set('open', true); });
-  const pswitch = cgsUI.switches({ el: '#pswitch', cols: 4, onToggle: (k, on) => { refit = true; editor.setClosed(!on); }, items: [
+  const pswitch = cgsUI.switches({ el: '#pswitch', cols: 1, onToggle: (k, on) => { refit = true; editor.setClosed(!on); }, items: [
     { key: 'open', name: 'Open profile', tip: 'its two ends are free edges, without teeth', icon: g.open, on: state.polygon.closed === false } ] });
 
   // ---- Curve ----
@@ -227,29 +243,31 @@
   act($('drawacts'), g.top, 'Look from the top', () => view3d.setView('top'));
   act($('drawacts'), g.front, 'Look from the front', () => view3d.setView('front'));
   act($('drawacts'), g.side, 'Look from the side', () => view3d.setView('side'));
-  const cview = cgsUI.switches({ el: '#cview', cols: 4, onToggle: (k, on) => {
-    if (k === 'snap') state.curve.snap = on; else if (k === 'teeth') state.view.teeth3d = view3d.opt.teeth = on; else state.view.curv = view3d.opt.curv = on;
-    view3d.draw(); touch();
-  }, items: [
+  // Normal curvature (here) and rulings (Pieces) are one tool seen in two places: the tube colored by how each strip bends,
+  // the flat pieces' rulings drawn stronger where it bends more. Either switch turns both on or off.
+  function setCurv(on) {
+    state.view.curv = view3d.opt.curv = on; state.out.rulings.on = on;
+    cview.set('curv', on); fswitch.set('rul', on); view3d.draw(); scheduleB();
+  }
+  const cview = cgsUI.switches({ el: '#cview', cols: 4, onToggle: (k, on) => { if (k === 'snap') { state.curve.snap = on; touch(); } else setCurv(on); }, items: [
     { key: 'snap', name: 'Snap to closed', tip: 'a number being changed jumps to a value at which the curve closes up', icon: g.snap, on: state.curve.snap !== false },
-    { key: 'teeth', name: 'Teeth on the tube', icon: g.toothTube, on: state.view.teeth3d },
-    { key: 'curv', name: 'Normal curvature', tip: 'color each strip by how sharply it bends in space: red one way, blue the other', icon: g.curvature, on: state.view.curv } ] });
+    { key: 'curv', name: 'Normal curvature', tip: 'color each strip by how sharply it bends in space, red one way, blue the other; with it, the rulings on the flat pieces, stronger where it bends more', icon: g.curvature, on: state.view.curv } ] });
   const nOf = v => Math.round(50 * Math.pow(60, v)), vOfN = n => Math.log(Math.max(50, Math.min(3000, +n || 300)) / 50) / Math.log(60);
   const samples = cgsUI.arcKey({ el: '#cview', name: 'Fineness', value: vOfN(state.curve.n), fmt: v => nOf(v) + ' steps along the curve', onInput: v => { state.curve.n = nOf(v); schedule(); } });
 
   // ---- Teeth ----
   const amtOf = v => +(8 * v).toFixed(1);
   let varyKey = null;
-  const tswitch = cgsUI.switches({ el: '#tswitch', cols: 4, onToggle: (k, on) => { if (k === 'on') state.tooth.on = on; else state.tooth.vary = on; scheduleB(); }, items: [
-    { key: 'on', name: 'Teeth on the pieces', icon: g.teethOn, on: state.tooth.on },
+  const tswitch = cgsUI.switches({ el: '#tswitch', cols: 1, onToggle: (k, on) => { if (k === 'on') state.tooth.on = state.view.teeth3d = view3d.opt.teeth = on; else state.tooth.vary = on; view3d.draw(); scheduleB(); }, items: [
+    { key: 'on', name: 'Teeth', tip: 'on the flat pieces and on the tube', icon: g.teethOn, on: state.tooth.on },
     { key: 'vary', name: 'Teeth vary with curvature', tip: 'smaller and closer where the seam bends in the flat piece; the same on both strips at a seam, so they still mesh', icon: g.vary, on: !!state.tooth.vary,
       options(body) { varyKey = cgsUI.arcKey({ el: body, name: 'How much', value: (state.tooth.varyAmt === undefined ? 2 : state.tooth.varyAmt) / 8, fmt: v => 'strength ' + amtOf(v), onInput: v => { state.tooth.varyAmt = amtOf(v); scheduleB(); } }); } } ] });
-  const ttools = cgsUI.choices({ el: '#ttools', value: 'add', cols: 4, onPick: k => tedit.setMode(k), items: [
+  const ttools = cgsUI.choices({ el: '#ttools', value: 'add', cols: 1, onPick: k => tedit.setMode(k), items: [
     { key: 'add', name: 'Add a corner to the tooth', tip: 'A', icon: g.add },
     { key: 'move', name: 'Move a corner', tip: 'M', icon: g.move },
     { key: 'delete', name: 'Delete a corner', tip: 'D, or right-click', icon: g.del } ] });
   tedit.onTool = t => ttools.set(t);
-  const tmap = cgsUI.choices({ el: '#tmap', value: state.tooth.mode, cols: 4, onPick: k => tedit.setMap(k), items: [
+  const tmap = cgsUI.choices({ el: '#tmap', value: state.tooth.mode, cols: 1, onPick: k => tedit.setMap(k), items: [
     { key: 'glide', name: 'Glide', tip: 'the teeth on a strip\u2019s other edge are mirrored and shifted half a tooth', icon: g.glide },
     { key: 'rotate', name: 'Rotate', tip: 'the teeth on a strip\u2019s other edge are turned half way round', icon: g.rotateMap } ] });
   act($('tacts'), g.dovetail, 'Dovetail tooth', () => tedit.setPts(FTM.teeth.DOVETAIL.map(p => p.slice())));
@@ -266,8 +284,8 @@
   act($('facts'), g.heal, 'Undo all splits', () => { state.splits = {}; state.layout = {}; refit = true; scheduleB(); });
   const stepOf = v => +(0.05 * Math.pow(40, v)).toPrecision(2), vOfStep = s => Math.log(Math.max(0.05, Math.min(2, +s || 0.25)) / 0.05) / Math.log(40);
   let rulMode = null, rulStep = null;
-  const fswitch = cgsUI.switches({ el: '#fswitch', cols: 4, onToggle: (k, on) => { if (k === 'rul') state.out.rulings.on = on; else state.out.cutLabels = on; scheduleB(); }, items: [
-    { key: 'rul', name: 'Rulings', tip: 'the lines that stay straight when a piece is bent into place', icon: g.rulings, on: state.out.rulings.on,
+  const fswitch = cgsUI.switches({ el: '#fswitch', cols: 4, onToggle: (k, on) => { if (k === 'rul') setCurv(on); else { state.out.cutLabels = on; scheduleB(); } }, items: [
+    { key: 'rul', name: 'Rulings', tip: 'the lines that stay straight when a piece is bent into place, stronger where it bends more; with them, the tube colored by normal curvature', icon: g.rulings, on: state.out.rulings.on,
       options(body) {
         const row = document.createElement('div'); row.className = 'ftm-row'; body.appendChild(row);
         const ch = document.createElement('div'); row.appendChild(ch);
@@ -294,7 +312,8 @@
   $('clear').onclick = () => { $('clear').blur(); adopt(Object.assign(DEFAULT(), { cam: DEFAULT_CAM })); };
   const thumb = () => { const cv = $('c3d'), t = document.createElement('canvas'); t.width = t.height = 96; const s = Math.min(cv.width, cv.height);
     t.getContext('2d').drawImage(cv, (cv.width - s) / 2, (cv.height - s) / 2, s, s, 0, 0, 96, 96); return t.toDataURL('image/jpeg', 0.8); };
-  const tray = cgsUI.savedTray({ el: '#saved', key: SLUG + '-saved', apply: s => adopt(s), noun: 'tube' });
+  const tray = cgsUI.savedTray({ el: '#saved', key: SLUG + '-saved', apply: s => adopt(s), noun: 'tube',
+    stock: (FTM.stock || []).map(k => ({ name: k.name, make: () => ({ state: k.state, thumb: k.thumb }) })), stockVersion: (FTM.stock || []).length });
   $('save').onclick = async () => {
     $('save').blur(); tray.add({ ...snapshot(), saved: new Date().toISOString() }, thumb());
     const text = JSON.stringify(snapshot(), null, 1);
@@ -310,7 +329,9 @@
   function sync() {
     Object.values(scrubs).forEach(sc => sc.render());
     presets.set(presetOf()); cmode.set(state.curve.mode === 'drawn' ? 'drawn' : 'formula'); setCurveMode(state.curve.mode === 'drawn' ? 'drawn' : 'formula', true);
-    cview.set('snap', state.curve.snap !== false); cview.set('teeth', view3d.opt.teeth = !!state.view.teeth3d); cview.set('curv', view3d.opt.curv = !!state.view.curv);
+    state.view.teeth3d = view3d.opt.teeth = !!state.tooth.on;                       // teeth: one switch for the pieces and the tube
+    state.out.rulings.on = state.view.curv = view3d.opt.curv = !!state.view.curv;   // curvature and rulings: one tool
+    cview.set('snap', state.curve.snap !== false); cview.set('curv', state.view.curv);
     samples.set(vOfN(state.curve.n));
     pswitch.set('open', state.polygon.closed === false);
     tswitch.set('on', state.tooth.on); tswitch.set('vary', !!state.tooth.vary); varyKey.set((state.tooth.varyAmt === undefined ? 2 : state.tooth.varyAmt) / 8); tmap.set(state.tooth.mode);
@@ -320,7 +341,6 @@
 
   // ---- the stage: the bar between the two views, the two small drawings ----
   const stage = $('stage'), v3 = $('v3d'), div = $('divider');
-  const padFlat = () => { const t = $('ins_tooth'); flat.setPad(matchMedia('(max-width: 700px)').matches || t.offsetTop > 40 ? 0 : t.offsetHeight + 28); }; // room at the top only while the tooth drawing sits there
   const redrawAll = () => { view3d.draw(); flat.draw(); editor.draw(); tedit.draw(); };
   let ratio = +localStorage.getItem(SLUG + '-split') || 0.56;
   const setRatio = r => { ratio = Math.max(0.15, Math.min(0.85, r)); v3.style.flex = ratio + ' 1 0'; $('vflat').style.flex = (1 - ratio) + ' 1 0'; };
@@ -333,16 +353,35 @@
   });
   const divUp = () => { div.classList.remove('on'); localStorage.setItem(SLUG + '-split', ratio); };
   div.addEventListener('pointerup', divUp); div.addEventListener('pointercancel', divUp);
+  // Each small drawing has a button at its upper right that pops its tools out beside it, in one column (user, 2026-12-27).
+  // Button and strip are placed from the drawing's box, so they go with it when it is moved or resized.
+  const pops = [['ins_poly', 'btn_poly', 'strip_poly'], ['ins_tooth', 'btn_tooth', 'strip_tooth']].map(ids => ids.map($));
+  function follow() {
+    { const t = $('ins_tooth'); flat.setPad(matchMedia('(max-width: 700px)').matches || t.offsetTop > 60 ? 0 : t.offsetTop + t.offsetHeight + 14); } // the pieces are fitted under the tooth drawing while it sits at the top
+    requestAnimationFrame(() => pops.forEach(([box, btn, strip]) => {
+      const view = box.parentElement, l = box.offsetLeft, t = box.offsetTop, w = box.offsetWidth;
+      Object.assign(btn.style, { left: l + w - btn.offsetWidth + 12 + 'px', top: t - 12 + 'px' });
+      if (strip.hidden) return;
+      const sw = strip.offsetWidth, right = l + w + 8 + sw <= view.clientWidth;   // beside the drawing: right if there is room, else left
+      Object.assign(strip.style, { left: Math.max(4, right ? l + w + 8 : l - sw - 8) + 'px', top: Math.max(4, t) + 'px', maxHeight: view.clientHeight - Math.max(4, t) - 8 + 'px' });
+    }));
+  }
+  pops.forEach(([box, btn, strip]) => {
+    const key = SLUG + '-' + strip.id;
+    const set = on => { strip.hidden = !on; btn.classList.toggle('on', on); localStorage.setItem(key, on ? 1 : 0); follow(); };
+    btn.onclick = () => { btn.blur(); set(strip.hidden); };
+    set(localStorage.getItem(key) === '1');   // folded away until asked for; remembered
+  });
   if (!matchMedia('(max-width: 700px)').matches) {
-    cgsUI.resizable({ el: $('cpoly'), key: SLUG + '-profile-size', min: [140, 140], max: [900, 900], onResize: () => { editor.fit(); } });
-    cgsUI.resizable({ el: $('ctooth'), key: SLUG + '-tooth-size', min: [160, 120], max: [900, 700], onResize: () => { tedit.fit(); padFlat(); } });
+    cgsUI.resizable({ el: $('cpoly'), key: SLUG + '-profile-size', min: [140, 140], max: [900, 900], onResize: () => { shared.fit(); follow(); } });
+    cgsUI.resizable({ el: $('ctooth'), key: SLUG + '-tooth-size', min: [160, 120], max: [900, 700], onResize: () => { shared.fit(); follow(); } });
   }
   // either small drawing is moved by the hand: a drag that starts well away from its path (user, 2026-12-27); its place is remembered
   function movable(box, ed, canvas, key) {
     const view = box.parentElement;
     const place = (l, t) => {
       l = Math.max(8 - box.offsetWidth + 60, Math.min(view.clientWidth - 60, l)); t = Math.max(0, Math.min(view.clientHeight - 60, t));
-      Object.assign(box.style, { left: Math.round(l) + 'px', top: Math.round(t) + 'px', right: 'auto' });
+      Object.assign(box.style, { left: Math.round(l) + 'px', top: Math.round(t) + 'px', right: 'auto' }); follow();
     };
     try { const k = JSON.parse(localStorage.getItem(key)); if (Array.isArray(k)) place(k[0], k[1]); } catch (e) {}
     ed.onAway = (e, click) => {
@@ -352,7 +391,7 @@
       const up = ev => {
         canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up); canvas.removeEventListener('pointercancel', up);
         canvas.classList.remove('cgs-dragging');
-        if (gate.started) { localStorage.setItem(key, JSON.stringify([box.offsetLeft, box.offsetTop])); padFlat(); }
+        if (gate.started) localStorage.setItem(key, JSON.stringify([box.offsetLeft, box.offsetTop]));
         else if (click && ev.type === 'pointerup') click();
       };
       canvas.addEventListener('pointermove', move); canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
@@ -361,17 +400,20 @@
   }
   movable($('ins_poly'), editor, $('cpoly'), SLUG + '-profile-pos');
   movable($('ins_tooth'), tedit, $('ctooth'), SLUG + '-tooth-pos');
-  new ResizeObserver(redrawAll).observe(stage);
+  new ResizeObserver(() => { redrawAll(); follow(); }).observe(stage);
 
   // ---- standards ----
-  cgsUI.cpanels({ root: '#cp', key: SLUG + '-panels', defaultOpen: ['file', 'profile', 'curve'] });
+  // one subpanel at a time (the kit's `single`)
+  cgsUI.cpanels({ root: '#cp', key: SLUG + '-panels', defaultOpen: ['file'], single: true });
   cgsUI.fullscreen();
-  cgsUI.copyState({ name: 'Flat Tube Maker', slug: SLUG, collect: snapshot });
+  const copyState = cgsUI.copyState({ name: 'Flat Tube Maker', slug: SLUG, collect: snapshot });
+  // Cmd-Opt-{ copies the state too: this app's first shortcut for it (user, 2026-10-30), kept beside the standard Cmd-Opt-C
+  addEventListener('keydown', e => { if (e.metaKey && e.altKey && e.code === 'BracketLeft') { e.preventDefault(); copyState(); } }, true);
   window.flatTubeMaker = { collectState: snapshot, applyState: s => adopt(s), view3d };
 
   view3d.setCam(state.cam || DEFAULT_CAM); delete state.cam;
-  flat.setMode('move'); padFlat();
+  flat.setMode('move');
   sync();
-  editor.fit(); tedit.fit();
+  shared.fit(); follow();
   recompute();
 })();
