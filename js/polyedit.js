@@ -56,6 +56,18 @@ window.FTM = window.FTM || {};
       }
       return best;
     }
+    // is (x, y) 20px or more from every corner and edge?
+    function away(x, y) {
+      const [W, H] = size(); const { pts } = poly(); const n = pts.length;
+      for (let j = 0; j < n; j++) {
+        const a = toScr(pts[j], W, H); if (Math.hypot(a[0] - x, a[1] - y) < 20) return false;
+        if (j === n - 1 && isOpen()) break;
+        const b = toScr(pts[(j + 1) % n], W, H), dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2));
+        if (Math.hypot(a[0] + t * dx - x, a[1] + t * dy - y) < 20) return false;
+      }
+      return true;
+    }
     function pushUndo() {} // undo is the app's: it keeps whole states
     function remove(i) {
       if (poly().pts.length <= 2) return;
@@ -71,6 +83,12 @@ window.FTM = window.FTM || {};
         if (r < 1e-6) return;
         pushUndo(); xs = { a: Math.atan2(w[1], w[0]), r, pts: P.pts.map(p => p.slice()) };
         canvas.setPointerCapture(e.pointerId); return;
+      }
+      // well away from the path the pointer is the hand: a drag there moves the whole drawing (the app does it);
+      // a click there still adds a corner with the add tool
+      if (api.onAway && away(x, y)) {
+        api.onAway(e, mode === 'add' ? () => { P.pts.push(toWorld(x, y, W, H)); onChange(); } : null);
+        return;
       }
       const i = hit(x, y);
       if (mode === 'delete') { if (i >= 0) remove(i); return; }
@@ -99,6 +117,7 @@ window.FTM = window.FTM || {};
         onChange();
       } else {
         const h = hit(x, y);
+        canvas.classList.toggle('cgs-pan', !!api.onAway && !xform && away(x, y));
         if (h !== hover) { hover = h; draw(); }
       }
     });

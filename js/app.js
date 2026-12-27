@@ -320,7 +320,7 @@
 
   // ---- the stage: the bar between the two views, the two small drawings ----
   const stage = $('stage'), v3 = $('v3d'), div = $('divider');
-  const padFlat = () => flat.setPad(matchMedia('(max-width: 700px)').matches ? 0 : $('ins_tooth').offsetHeight + 28);
+  const padFlat = () => { const t = $('ins_tooth'); flat.setPad(matchMedia('(max-width: 700px)').matches || t.offsetTop > 40 ? 0 : t.offsetHeight + 28); }; // room at the top only while the tooth drawing sits there
   const redrawAll = () => { view3d.draw(); flat.draw(); editor.draw(); tedit.draw(); };
   let ratio = +localStorage.getItem(SLUG + '-split') || 0.56;
   const setRatio = r => { ratio = Math.max(0.15, Math.min(0.85, r)); v3.style.flex = ratio + ' 1 0'; $('vflat').style.flex = (1 - ratio) + ' 1 0'; };
@@ -337,6 +337,30 @@
     cgsUI.resizable({ el: $('cpoly'), key: SLUG + '-profile-size', min: [140, 140], max: [900, 900], onResize: () => { editor.fit(); } });
     cgsUI.resizable({ el: $('ctooth'), key: SLUG + '-tooth-size', min: [160, 120], max: [900, 700], onResize: () => { tedit.fit(); padFlat(); } });
   }
+  // either small drawing is moved by the hand: a drag that starts well away from its path (user, 2026-12-27); its place is remembered
+  function movable(box, ed, canvas, key) {
+    const view = box.parentElement;
+    const place = (l, t) => {
+      l = Math.max(8 - box.offsetWidth + 60, Math.min(view.clientWidth - 60, l)); t = Math.max(0, Math.min(view.clientHeight - 60, t));
+      Object.assign(box.style, { left: Math.round(l) + 'px', top: Math.round(t) + 'px', right: 'auto' });
+    };
+    try { const k = JSON.parse(localStorage.getItem(key)); if (Array.isArray(k)) place(k[0], k[1]); } catch (e) {}
+    ed.onAway = (e, click) => {
+      const gate = cgsUI.dragGate(e), l0 = box.offsetLeft, t0 = box.offsetTop; let from = null;
+      canvas.setPointerCapture(e.pointerId);
+      const move = ev => { if (!gate.go(ev)) return; if (!from) { from = gate.from; canvas.classList.add('cgs-dragging'); } place(l0 + ev.clientX - from[0], t0 + ev.clientY - from[1]); };
+      const up = ev => {
+        canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up); canvas.removeEventListener('pointercancel', up);
+        canvas.classList.remove('cgs-dragging');
+        if (gate.started) { localStorage.setItem(key, JSON.stringify([box.offsetLeft, box.offsetTop])); padFlat(); }
+        else if (click && ev.type === 'pointerup') click();
+      };
+      canvas.addEventListener('pointermove', move); canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+    };
+    new ResizeObserver(() => { if (box.style.right === 'auto') place(box.offsetLeft, box.offsetTop); }).observe(view);
+  }
+  movable($('ins_poly'), editor, $('cpoly'), SLUG + '-profile-pos');
+  movable($('ins_tooth'), tedit, $('ctooth'), SLUG + '-tooth-pos');
   new ResizeObserver(redrawAll).observe(stage);
 
   // ---- standards ----

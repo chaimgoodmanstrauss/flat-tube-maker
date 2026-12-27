@@ -31,6 +31,15 @@ window.FTM = window.FTM || {};
     const pushUndo = () => {}; // undo is the app's
     const del = i => { if (i > 0 && i < T().pts.length - 1) { pushUndo(); T().pts.splice(i, 1); hover = null; onChange(); } };
 
+    function away(x, y) { // 20px or more from the tooth's path
+      const p = master();
+      for (let i = 0; i < p.length - 1; i++) {
+        const a = toScr(p[i]), b = toScr(p[i + 1]), dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2));
+        if (Math.hypot(a[0] + t * dx - x, a[1] + t * dy - y) < 20) return false;
+      }
+      return true;
+    }
     function nearestSeg(x, y) {
       const p = master(); let best = null;
       for (let i = 0; i < p.length - 1; i++) {
@@ -47,6 +56,12 @@ window.FTM = window.FTM || {};
       if (e.button !== 0) return;
       const [x, y] = mouse(e), h = hit(x, y);
       if (h && !h.v) { pushUndo(); drag = h.h ? { h: 1, h0: height(), pts: T().pts.map(p => p.slice()) } : h; canvas.setPointerCapture(e.pointerId); return; }
+      // well away from the tooth and its dashed lines the pointer is the hand: a drag there moves the whole drawing
+      // (the app does it); a click there still adds a corner with the add tool
+      if (!h && api.onAway && away(x, y)) {
+        api.onAway(e, mode === 'add' ? () => { T().pts.splice(T().pts.length - 1, 0, clampPt(toWorld(x, y))); onChange(); } : null);
+        return;
+      }
       if (mode === 'delete') { if (h) del(h.v); return; }
       if (mode === 'move' && !h) return;
       pushUndo();
@@ -66,6 +81,7 @@ window.FTM = window.FTM || {};
       else {
         const h = hit(x, y), k = JSON.stringify(h);
         canvas.style.cursor = h && h.tw ? 'ew-resize' : h && (h.D || h.h) ? 'ns-resize' : '';
+        canvas.classList.toggle('cgs-pan', !h && !!api.onAway && away(x, y));
         if (k !== JSON.stringify(hover)) { hover = h; draw(); }
       }
     });
