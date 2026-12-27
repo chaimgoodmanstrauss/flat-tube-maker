@@ -12,7 +12,8 @@
 .ftm-divider:hover, .ftm-divider.on { background: #b8bcc6; }
 /* the small drawings over the views: the profile over the tube, the tooth over the pieces; each with a button at its
    upper right that pops its tools out beside it in one column */
-.ftm-inset { position: absolute; top: 26px; right: 26px; z-index: 2; line-height: 0; background: var(--panel); border: 1px solid var(--cgs-border, #d5d5d0);
+.ftm-inset { position: absolute; top: 26px; right: 118px; z-index: 2;   /* room on its right for its tool strip */
+  line-height: 0; background: var(--panel); border: 1px solid var(--cgs-border, #d5d5d0);
   border-radius: 10px; box-shadow: 0 3px 12px rgba(0,0,0,.14); }
 .ftm-inset canvas { display: block; width: 250px; height: 250px; border-radius: 10px; touch-action: none; }
 #ctooth { width: 320px; height: 210px; cursor: crosshair; }

@@ -359,11 +359,17 @@
   function follow() {
     { const t = $('ins_tooth'); flat.setPad(matchMedia('(max-width: 700px)').matches || t.offsetTop > 60 ? 0 : t.offsetTop + t.offsetHeight + 14); } // the pieces are fitted under the tooth drawing while it sits at the top
     requestAnimationFrame(() => pops.forEach(([box, btn, strip]) => {
-      const view = box.parentElement, l = box.offsetLeft, t = box.offsetTop, w = box.offsetWidth;
+      const view = box.parentElement, t = box.offsetTop, w = box.offsetWidth;
+      let l = box.offsetLeft;
+      // the tools are always on the drawing's right (user, 2026-12-27: "tools on the right of the panel!"): while they are out,
+      // a drawing too near the view's right edge is moved left to make room for them
+      if (!strip.hidden) {
+        const most = Math.max(4, view.clientWidth - strip.offsetWidth - 22 - w);
+        if (l > most) { l = most; Object.assign(box.style, { left: l + 'px', right: 'auto' }); }
+      }
       Object.assign(btn.style, { left: l + w - btn.offsetWidth + 12 + 'px', top: t - 12 + 'px' });
       if (strip.hidden) return;
-      const sw = strip.offsetWidth, right = l + w + 8 + sw <= view.clientWidth;   // beside the drawing: right if there is room, else left
-      Object.assign(strip.style, { left: Math.max(4, right ? l + w + 8 : l - sw - 8) + 'px', top: Math.max(4, t) + 'px', maxHeight: view.clientHeight - Math.max(4, t) - 8 + 'px' });
+      Object.assign(strip.style, { left: l + w + 18 + 'px', top: Math.max(4, t) + 'px', maxHeight: view.clientHeight - Math.max(4, t) - 8 + 'px' });
     }));
   }
   pops.forEach(([box, btn, strip]) => {

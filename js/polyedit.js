@@ -103,17 +103,18 @@ window.FTM = window.FTM || {};
     canvas.addEventListener('pointerdown', e => {
       if (e.button !== 0) return;
       const [x, y] = mouse(e), [W, H] = size(), P = poly();
+      // well away from the path the pointer is the hand, whatever tool is picked (the turn / homothety / scale tools too:
+      // they work from a drag that starts on or near the path): a drag there moves the whole drawing (the app does it);
+      // a click there still adds a corner with the add tool
+      if (api.onAway && away(x, y)) {
+        api.onAway(e, mode === 'add' && !xform ? () => { addEnd(toWorld(x, y, W, H)); onChange(); } : null);
+        return;
+      }
       if (xform) {
         const w = toWorld(x, y, W, H), r = Math.hypot(w[0], w[1]);
         if (r < 1e-6) return;
         pushUndo(); xs = { a: Math.atan2(w[1], w[0]), r, pts: P.pts.map(p => p.slice()) };
         canvas.setPointerCapture(e.pointerId); return;
-      }
-      // well away from the path the pointer is the hand: a drag there moves the whole drawing (the app does it);
-      // a click there still adds a corner with the add tool
-      if (api.onAway && away(x, y)) {
-        api.onAway(e, mode === 'add' ? () => { addEnd(toWorld(x, y, W, H)); onChange(); } : null);
-        return;
       }
       const i = hit(x, y);
       if (rest && i >= 0) { // rested on a corner: this drag turns (or turns and scales) the whole profile about the origin
@@ -151,7 +152,7 @@ window.FTM = window.FTM || {};
         onChange();
       } else {
         const h = hit(x, y);
-        canvas.classList.toggle('cgs-pan', !!api.onAway && !xform && away(x, y));
+        canvas.classList.toggle('cgs-pan', !!api.onAway && away(x, y));
         if (h !== hover) { hover = h; restOn(h); draw(); } else if (rest) draw();
       }
     });
