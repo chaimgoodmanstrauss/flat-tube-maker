@@ -50,6 +50,7 @@
         <button id="undo" title="Undo (Ctrl/⌘-Z)">Undo</button>
         <span class="grp"><button data-xf="rotate" title="Then drag: rotate the polygon about the origin">Rotate</button><button data-xf="homothety" title="Then drag: scale and rotate about the origin">Homothety</button><button data-xf="scale" title="Then drag: scale about the origin">Scale</button></span>
         <span class="grp"><button id="sh_reg">Regular</button><button id="sh_star">Star</button><button id="sh_seg">Segment</button></span>
+        <label data-tip="Closed loop, or an open profile whose two ends are free edges"><input type="checkbox" id="pclosed" checked> closed</label>
       </div>
       <canvas id="cpoly"></canvas>
       <div id="sdlg" class="float" hidden>
@@ -75,6 +76,8 @@
       <div class="foot">
         <label title="Teeth on the other edge: glide reflected"><input type="radio" name="tmap" value="glide"> glide</label>
         <label title="Teeth on the other edge: rotated"><input type="radio" name="tmap" value="rotate"> rotate</label>
+        <label title="Smaller, closer teeth where the seam curves in the flat pieces (the same on both strips at a seam)"><input type="checkbox" id="tvary"> vary with curvature</label>
+        <label>by <input id="tvaryamt" type="number" min="0" max="20" step="0.5" value="2" style="width:4em"></label>
       </div>
     </div>
   </section>
@@ -82,8 +85,9 @@
   <section id="p2">
     <div class="bar">
       <b>2 &nbsp;Curve &amp; tube</b>
-      <button id="formula" title="Edit x(t), y(t), z(t)">Formula</button>
+      <span class="grp"><button id="formula" title="The curve is x(t), y(t), z(t)">Formula</button><button id="drawc" title="Draw the curve in space">Draw</button></span>
       <label><input type="checkbox" id="t3d"> teeth</label>
+      <label title="Color each strip by its normal curvature: how sharply it bends in space"><input type="checkbox" id="curv3d"> normal curvature</label>
       <span class="presets">
         <button data-preset=".25t cos t|.25t sin t|.25t|2|4pi">spiral</button>
       <button data-preset="(2+cos 3t) cos 2t|(2+cos 3t) sin 2t|sin 3t|0|2pi">knot</button>
@@ -94,16 +98,21 @@
     <canvas id="c3d"></canvas>
     <div id="fdlg" class="float" hidden>
       <div class="ftitle"><b>Curve formula</b><button id="fclose" title="Close">×</button></div>
-  <div class="eqs">
-    <label>x(t) <input id="in_x" spellcheck="false" autocomplete="off"></label>
-    <label>y(t) <input id="in_y" spellcheck="false" autocomplete="off"></label>
-    <label>z(t) <input id="in_z" spellcheck="false" autocomplete="off"></label>
-  </div>
-  <div class="eqs2">
-    <label>t from <input id="in_t0" class="s" spellcheck="false"></label>
-    <label>to <input id="in_t1" class="s" spellcheck="false"></label>
-    <label>samples <input id="in_n" class="s" type="number" min="2" max="3000"></label>
-  </div>
+      <div class="eqs">
+        <div class="row"><span>x(t)</span><div id="in_x"></div></div>
+        <div class="row"><span>y(t)</span><div id="in_y"></div></div>
+        <div class="row"><span>z(t)</span><div id="in_z"></div></div>
+        <div class="row"><span>t from</span><div id="in_t0"></div><span>to</span><div id="in_t1"></div></div>
+      </div>
+      <div class="eqs2">
+        <label>samples <input id="in_n" class="s" type="number" min="2" max="3000"></label>
+        <label title="While a number is changed, it jumps to a value at which the curve closes up"><input type="checkbox" id="snapc"> snap to closed</label>
+      </div>
+    </div>
+    <div id="ddlg" class="float" hidden>
+      <div class="ftitle"><b>Draw curve</b><button id="dclose" title="Close">×</button></div>
+      <div class="grp"><button id="d_from" title="Start from the formula's curve">From formula</button><button id="d_undo">Undo</button></div>
+      <div class="grp"><button data-view="top">Top</button><button data-view="front">Front</button><button data-view="side">Side</button></div>
     </div>
   </section>
 
@@ -117,6 +126,9 @@
       <button id="resetsplit" title="Remove all splits">Reset splits</button>
       <button id="relayout" title="Stack all pieces again">Re-stack</button>
       <label><input type="checkbox" id="ton" checked> teeth</label>
+      <label title="Lines that stay straight when the piece is bent into place"><input type="checkbox" id="rul"> rulings</label>
+      <select id="rulmode" title="Score the rulings, or cut them as slits"><option value="score">score</option><option value="cut">cut</option></select>
+      <label>every <input id="rulstep" type="number" min="0.01" step="0.05" value="0.25" style="width:4.5em"></label>
       <span class="sp"></span>
       <label>1 unit = <input id="scale" type="number" step="any" value="1" style="width:5em"></label>
       <select id="unit"><option>mm</option><option>in</option><option>px</option></select>
@@ -131,6 +143,7 @@
 </footer>
 <script src="js/expr.js"></script>
 <script src="js/geom.js"></script>
+<script src="js/scrub.js"></script>
 <script src="js/polyedit.js"></script>
 <script src="js/view3d.js"></script>
 <script src="js/flatview.js"></script>

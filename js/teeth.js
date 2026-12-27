@@ -15,17 +15,88 @@ window.FTM = window.FTM || {};
   TT.OVERLAP = 0.25; // arc length of the overlap flap past a split
   TT.defaults = () => ({ on: true, w: 1, D: 0.5, mode: 'glide', pts: TT.DOVETAIL.map(p => p.slice()) });
 
-  // one tooth on side sd (+1 / -1) of a strip of width w, cell k, as (s,t) points in increasing s
-  TT.toothST = function (tooth, w, sd, k) {
+  // ---- teeth that vary with the seam's curvature ----
+  // A seam is one curve in space, but it has a different (geodesic) curvature in each of the two strips that meet
+  // there. So the tooth cells are laid out per seam, not per strip: sigma(s) = integral of rho ds, with
+  // rho = 1 + amount * tw * max(|kg| in either strip), and the cells are uniform in sigma. Both strips at a seam use
+  // the same sigma, so cell k on one still sits exactly between cells k and k+1 of the other, however rho varies.
+  // A tooth in a cell is scaled by 1/rho (at the cell's center) in height as well as width.
+  function edgeKg(st, sd) { // flat (geodesic) curvature of the edge t = sd w/2, per curve sample
+    const n = st.S.length, t = sd * st.w / 2, iv = [];
+    const F = k => [st.m[k][0] + t * Math.cos(st.ang[k]), st.m[k][1] + t * Math.sin(st.ang[k])];
+    for (let k = 0; k < n - 1; k++) { const a = F(k), b = F(k + 1); iv.push((st.ang[k + 1] - st.ang[k]) / Math.max(1e-9, Math.hypot(b[0] - a[0], b[1] - a[1]))); }
+    return st.S.map((_, k) => Math.abs(k === 0 ? iv[0] : k === n - 1 ? iv[n - 2] : (iv[k - 1] + iv[k]) / 2));
+  }
+  TT.RHO_MAX = 6;
+  TT.seamMaps = function (strips, tooth) {
+    if (!tooth.vary || !strips.length) return null;
+    const tw = tooth.w, amt = tooth.varyAmt === undefined ? 2 : +tooth.varyAmt, S = strips[0].S, n = S.length, by = {};
+    strips.forEach(st => [1, -1].forEach(sd => { if (!st.free[sd]) (by[st.seam[sd]] = by[st.seam[sd]] || []).push(edgeKg(st, sd)); }));
+    const maps = {}, r = Math.max(1, Math.round(tw / 2 / (strips[0].L / (n - 1) || 1)));
+    for (const j in by) {
+      let rho = S.map((_, k) => Math.min(TT.RHO_MAX, 1 + amt * tw * Math.max(...by[j].map(a => a[k]))));
+      for (let pass = 0; pass < 2; pass++) { // smooth over about one tooth
+        const pre = [0]; rho.forEach((v, k) => pre.push(pre[k] + v));
+        rho = rho.map((_, k) => { const a = Math.max(0, k - r), b = Math.min(n - 1, k + r); return (pre[b + 1] - pre[a]) / (b + 1 - a); });
+      }
+      const sig = [0];
+      for (let k = 1; k < n; k++) sig.push(sig[k - 1] + (S[k] - S[k - 1]) * (rho[k] + rho[k - 1]) / 2);
+      maps[j] = { S, sig, rho };
+    }
+    return maps;
+  };
+  const lerpAt = (X, Y, x) => { // Y at x, X increasing
+    let lo = 0, hi = X.length - 1;
+    if (x <= X[0]) return Y[0]; if (x >= X[hi]) return Y[hi];
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (X[mid] <= x) lo = mid; else hi = mid; }
+    return Y[lo] + (Y[hi] - Y[lo]) * (x - X[lo]) / ((X[hi] - X[lo]) || 1);
+  };
+  TT.sOf = (map, sig) => lerpAt(map.sig, map.S, sig);
+  TT.sigOf = (map, s) => lerpAt(map.S, map.sig, s);
+  TT.rhoAt = (map, s) => lerpAt(map.S, map.rho, s);
+
+  // one tooth on side sd (+1 / -1) of a strip of width w, cell k, as (s,t) points in increasing s.
+  // map (optional): the seam's { S, sig, rho } from TT.seamMaps
+  TT.toothST = function (tooth, w, sd, k, map) {
     const tw = tooth.w, g = sd < 0 && tooth.mode === 'rotate' ? -1 : 1, c = (sd > 0 ? k : k + 0.5) * tw;
-    const pts = tooth.pts.map(([x, y]) => [c + g * x * tw, sd * (w / 2 + y)]);
+    let pts;
+    if (map) { const sc = 1 / TT.rhoAt(map, TT.sOf(map, c)); pts = tooth.pts.map(([x, y]) => [TT.sOf(map, c + g * x * tw), sd * (w / 2 + y * sc)]); }
+    else pts = tooth.pts.map(([x, y]) => [c + g * x * tw, sd * (w / 2 + y)]);
     return g < 0 ? pts.reverse() : pts;
   };
   // cells k on side sd lying wholly within [s0, s1]
-  TT.cells = function (tw, sd, s0, s1) {
+  TT.cells = function (tw, sd, s0, s1, map) {
+    if (map) { s0 = TT.sigOf(map, s0); s1 = TT.sigOf(map, s1); }
     const off = sd > 0 ? 0 : 0.5, out = [];
     for (let k = Math.ceil(s0 / tw + 0.5 - off - 1e-9); (k + off + 0.5) * tw <= s1 + 1e-9; k++) out.push(k);
     return out;
+  };
+
+  // Do the teeth of the two strips at each seam fit? Where a tooth joins its strip (its root, the stretch of the edge
+  // between leaving and returning to y = 0) the other strip must have none. Returns { ok, seams, overlaps:[{seam,s}] }.
+  TT.checkFit = function (strips, tooth) {
+    const maps = TT.seamMaps(strips, tooth), by = {}, overlaps = [];
+    strips.forEach(st => [1, -1].forEach(sd => {
+      if (st.free[sd]) return;
+      const map = maps && maps[st.seam[sd]], roots = [];
+      for (const k of TT.cells(tooth.w, sd, 0, st.L, map)) {
+        const p = TT.toothST(tooth, st.w, sd, k, map), up = p.map(q => Math.abs(q[1]) - st.w / 2 > 1e-12);
+        const i0 = up.indexOf(true), i1 = up.lastIndexOf(true);
+        if (i0 > 0 && i1 < p.length - 1) roots.push([p[i0 - 1][0], p[i1 + 1][0]]);
+      }
+      (by[st.seam[sd]] = by[st.seam[sd]] || []).push(roots);
+    }));
+    let seams = 0;
+    for (const j in by) {
+      if (by[j].length !== 2) continue;
+      seams++;
+      const [A, B] = by[j]; let b = 0;
+      for (const ra of A) {
+        while (b < B.length && B[b][1] <= ra[0] + 1e-9) b++;
+        if (b < B.length && B[b][0] < ra[1] - 1e-9) overlaps.push({ seam: +j, s: Math.max(ra[0], B[b][0]) });
+      }
+    }
+    return { ok: !overlaps.length, seams, overlaps };
   };
 
   // (s,t) polyline -> points that follow the strip: break at every curve sample and at most tw/24 apart
@@ -47,9 +118,9 @@ window.FTM = window.FTM || {};
   TT.space = (st, pts, closed, step) => densify(st, pts, closed, step).map(p => FTM.spacePt(st, p[0], p[1]));
 
   // edge of a piece on side sd over [s0, s1], in increasing s
-  function edgeST(st, tooth, sd, s0, s1) {
+  function edgeST(st, tooth, sd, s0, s1, map) {
     const t0 = sd * st.w / 2, out = [[s0, t0]];
-    if (tooth.on) for (const k of TT.cells(tooth.w, sd, s0, s1)) out.push(...TT.toothST(tooth, st.w, sd, k));
+    if (tooth.on && !st.free[sd]) for (const k of TT.cells(tooth.w, sd, s0, s1, map)) out.push(...TT.toothST(tooth, st.w, sd, k, map));
     out.push([s1, t0]);
     return out;
   }
@@ -59,8 +130,10 @@ window.FTM = window.FTM || {};
   // strips -> pieces. ctx = { splits:{edge:[m]} (split at s = m tw/2), tooth, layout:{key:{x,y,rot}}, labels }
   // Each piece also lists its teeth as closed (s,t) polygons (pc.teeth), for the 3D view.
   TT.makePieces = function (strips, ctx) {
-    const tooth = ctx.tooth, tw = tooth.w, step = tw / 24, pieces = [];
+    const tooth = ctx.tooth, tw = tooth.w, step = tw / 24, pieces = [], maps = TT.seamMaps(strips, tooth);
+    const rul = ctx.rulings && ctx.rulings.on ? ctx.rulings : null;
     strips.forEach(st => {
+      const mp = sd => maps && maps[st.seam[sd]] || null;
       const L = st.L, cuts = [...new Set(ctx.splits[st.edge] || [])].map(m => m * tw / 2).filter(s => s > 1e-9 && s < L - 1e-9).sort((a, b) => a - b);
       const bounds = [0, ...cuts, L];
       // each piece that is followed by a cut overlaps the next one: its plain (tooth-free) flap runs on past the cut
@@ -68,9 +141,9 @@ window.FTM = window.FTM || {};
       for (let q = 0; q < bounds.length - 1; q++) {
         const s0 = bounds[q], s1 = bounds[q + 1], s1e = s1 + ov[q + 1], w2 = st.w / 2;
         const label = 'P' + (st.edge + 1) + (cuts.length ? String.fromCharCode(97 + q) : '');
-        const outlineST = [...edgeST(st, tooth, 1, s0, s1), [s1e, w2], [s1e, -w2], ...edgeST(st, tooth, -1, s0, s1).reverse()];
+        const outlineST = [...edgeST(st, tooth, 1, s0, s1, mp(1)), [s1e, w2], [s1e, -w2], ...edgeST(st, tooth, -1, s0, s1, mp(-1)).reverse()];
         const teeth = [];
-        [1, -1].forEach(sd => TT.cells(tw, sd, s0, s1).forEach(k => teeth.push(TT.toothST(tooth, st.w, sd, k))));
+        [1, -1].forEach(sd => { if (!st.free[sd]) TT.cells(tw, sd, s0, s1, mp(sd)).forEach(k => teeth.push(TT.toothST(tooth, st.w, sd, k, mp(sd)))); });
         const sv = densify(st, [[s0, 0], [s1e, 0]], false, step).map(p => p[0]);
         const A = sv.map(s => FTM.flatPt(st, s, w2)), B = sv.map(s => FTM.flatPt(st, s, -w2));
         const outline = TT.flat(st, outlineST, true, step);
@@ -85,6 +158,13 @@ window.FTM = window.FTM || {};
         local.paths = [{ layer: 'CUT', closed: true, pts: lo }];
         if (q > 0) local.paths.push({ layer: 'OVERLAP', closed: false, pts: [tf(FTM.flatPt(st, s0 + ov[q], w2)), tf(FTM.flatPt(st, s0 + ov[q], -w2))] }); // where the previous piece's flap ends
         local.paths.push({ layer: 'CENTER', closed: false, pts: sv.map(s => tf(FTM.flatPt(st, s, 0))) }); // invisible center line, SVG only
+        // rulings: lines of constant s, straight in space as well as in the flat. Scored they run edge to edge; cut they
+        // are slits that stop short of both edges, so the piece stays in one part.
+        if (rul) {
+          const rs = Math.max(+rul.step || 0.25, (s1 - s0) / 600), f = rul.mode === 'cut' ? 0.8 : 1;
+          for (let j = Math.floor(s0 / rs + 1e-9) + 1; j * rs < s1 - 1e-9; j++)
+            local.paths.push({ layer: rul.mode === 'cut' ? 'SLIT' : 'SCORE', closed: false, pts: [tf(FTM.flatPt(st, j * rs, w2 * f)), tf(FTM.flatPt(st, j * rs, -w2 * f))] });
+        }
         if (ctx.labels) local.paths.push(...FTM.labelPaths(label, local.A, local.B));
         const pc = {
           key: st.edge + ':' + Math.round(s0 / (tw / 2)), edge: st.edge, s0, s1, sv, id: pieces.length, label, teeth, local,

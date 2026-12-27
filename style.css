@@ -72,3 +72,10 @@ footer { padding-top: 3px; padding-bottom: 3px; }
 #sdlg { top: 84px; }
 .foot:has(#polywarn:empty) { display: none; }
 footer:has(#status:empty) { display: none; }
+.eqs .row { display: flex; gap: 6px; align-items: center; } .eqs .row > span { white-space: nowrap; color: var(--muted); }
+.scrub { flex: 1; min-width: 3em; font: 14px ui-monospace, Menlo, monospace; padding: 3px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); cursor: text; white-space: pre-wrap; user-select: none; -webkit-user-select: none; touch-action: none; }
+.scrub.err { border-color: #d33; background: rgba(220,50,50,.12); }
+.scrub .num { cursor: ew-resize; border-radius: 3px; padding: 0 1px; outline: 1px solid transparent; }
+.scrub .num:hover, .scrub .num.on { outline: 1.5px solid var(--vertex); background: var(--btnon); }
+.scrub .num.snapped { outline-color: #2a8; background: rgba(40,170,130,.25); }
+.scrub input.scrubedit { width: 100%; border: none; padding: 0; background: transparent; font: inherit; outline: none; }

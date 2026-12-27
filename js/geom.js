@@ -164,9 +164,11 @@ window.FTM = window.FTM || {};
   //   space: S_i(s,t) = P(s) + (c + t e).x U(s) + (c + t e).y V(s)
   //   flat:  F_i(s,t) = m(s) + t (cos ang(s), sin ang(s)), viewed from outside (n toward the viewer), s to the right
   // Rulings are straight in both, and t is true length along them, so teeth (|t| > w/2) extend the rulings.
-  FTM.buildStrips = function (poly, P, T, U, V) {
-    const n = P.length, m = poly.length, S = cumLen(P), strips = [];
-    for (let i = 0; i < m; i++) {
+  FTM.buildStrips = function (poly, P, T, U, V, closed) {
+    const open = closed === false, n = P.length, m = poly.length, S = cumLen(P), strips = [], ne = open ? m - 1 : m;
+    // curvature vector of the center curve, dT/ds
+    const K = P.map((_, k) => { const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1); return mul(sub(T[b], T[a]), 1 / ((S[b] - S[a]) || 1)); });
+    for (let i = 0; i < ne; i++) {
       const a = poly[i], b = poly[(i + 1) % m], w = Math.hypot(b[0] - a[0], b[1] - a[1]);
       const c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], e = [(a[0] - b[0]) / w, (a[1] - b[1]) / w];
       const R3 = k => add(mul(U[k], e[0]), mul(V[k], e[1])), M3 = k => add(P[k], add(mul(U[k], c[0]), mul(V[k], c[1])));
@@ -180,9 +182,40 @@ window.FTM = window.FTM || {};
         mm.push([mm[k][0] + ds * Math.sin(ph) + dt * Math.cos(ph), mm[k][1] - ds * Math.cos(ph) + dt * Math.sin(ph)]);
         ang.push(ang[k] + th);
       }
-      strips.push({ edge: i, w, c, e, S, L: S[n - 1], ang, m: mm, P, U, V });
+      // normal curvature of the strip along the curve: the part of dT/ds along the strip's normal n = T x ruling
+      const kn = K.map((kv, k) => dot(kv, cross(T[k], R3(k))));
+      // seam[+1] / seam[-1]: the profile vertex the + / - edge runs along (shared with the neighboring strip);
+      // free[sd]: that edge is an end of an open profile, with no neighbor (and so no teeth)
+      strips.push({ edge: i, w, c, e, S, L: S[n - 1], ang, m: mm, P, U, V, kn,
+        seam: { 1: i, '-1': (i + 1) % m }, free: { 1: open && i === 0, '-1': open && i === ne - 1 } });
     }
     return strips;
+  };
+
+  // Natural cubic spline through 3D points (chord-length knots): {x, y, z} functions of u in [0, T].
+  FTM.spline = function (pts) {
+    const n = pts.length, tau = [0];
+    for (let i = 1; i < n; i++) tau.push(tau[i - 1] + Math.max(1e-9, len(sub(pts[i], pts[i - 1]))));
+    const h = i => tau[i + 1] - tau[i];
+    const M = [0, 1, 2].map(c => {
+      const y = pts.map(p => p[c]), m2 = new Array(n).fill(0);
+      if (n > 2) {
+        const cp = [], dp = [];
+        for (let i = 1; i < n - 1; i++) {
+          const a = h(i - 1), b = 2 * (h(i - 1) + h(i)), cc = h(i), d = 6 * ((y[i + 1] - y[i]) / h(i) - (y[i] - y[i - 1]) / h(i - 1));
+          const den = b - (i > 1 ? a * cp[i - 2] : 0);
+          cp.push(cc / den); dp.push((d - (i > 1 ? a * dp[i - 2] : 0)) / den);
+        }
+        for (let i = n - 2; i >= 1; i--) m2[i] = dp[i - 1] - (i < n - 2 ? cp[i - 1] * m2[i + 1] : 0);
+      }
+      return m2;
+    });
+    const ev = c => u => {
+      let i = 0; while (i < n - 2 && u > tau[i + 1]) i++;
+      const hh = h(i), A = (tau[i + 1] - u) / hh, B = (u - tau[i]) / hh;
+      return A * pts[i][c] + B * pts[i + 1][c] + ((A * A * A - A) * M[c][i] + (B * B * B - B) * M[c][i + 1]) * hh * hh / 6;
+    };
+    return { x: ev(0), y: ev(1), z: ev(2), T: tau[n - 1], tau };
   };
 
   function at(st, s) { // sample interval and fraction for arclength s (clamped)
@@ -192,6 +225,7 @@ window.FTM = window.FTM || {};
     while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (S[mid] <= s) lo = mid; else hi = mid; }
     return [lo, (s - S[lo]) / ((S[hi] - S[lo]) || 1)];
   }
+  FTM.at = at;
   FTM.flatPt = function (st, s, t) {
     const [k, u] = at(st, s), a = st.ang[k] + (st.ang[k + 1] - st.ang[k]) * u;
     const m0 = st.m[k], m1 = st.m[k + 1];

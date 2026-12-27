@@ -20,10 +20,10 @@ window.FTM = window.FTM || {};
     const d1 = o(p, q, r), d2 = o(p, q, s), d3 = o(r, s, p), d4 = o(r, s, q);
     return d1 * d2 < 0 && d3 * d4 < 0;
   }
-  FTM.selfIntersects = function (pts) {
-    const n = pts.length;
-    for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) {
-      if (i === 0 && j === n - 1) continue;
+  FTM.selfIntersects = function (pts, open) {
+    const n = pts.length, ne = open ? n - 1 : n;
+    for (let i = 0; i < ne; i++) for (let j = i + 2; j < ne; j++) {
+      if (!open && i === 0 && j === n - 1) continue;
       if (segInter(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n])) return true;
     }
     return false;
@@ -34,6 +34,7 @@ window.FTM = window.FTM || {};
     let neg = [], mode = 'add', hover = -1, drag = -1, xform = null, xs = null;
     const undo = [];
     const poly = () => state.polygon;
+    const isOpen = () => state.polygon.closed === false;
     const toScr = (p, W, H) => [W / 2 + p[0] * view.s, H / 2 - p[1] * view.s];
     const toWorld = (x, y, W, H) => [(x - W / 2) / view.s, -(y - H / 2) / view.s];
 
@@ -47,7 +48,7 @@ window.FTM = window.FTM || {};
     function nearestEdge(x, y) {
       const [W, H] = size(); const { pts } = poly(); const n = pts.length;
       let best = null;
-      for (let j = 0; j < n; j++) {
+      for (let j = 0; j < (isOpen() ? n - 1 : n); j++) {
         const a = toScr(pts[j], W, H), b = toScr(pts[(j + 1) % n], W, H);
         const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1;
         const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2));
@@ -150,11 +151,11 @@ window.FTM = window.FTM || {};
       ctx.fillText(String(+bar.toPrecision(2)), x0, H - 22);
       // polygon: edges and vertices only
       const { pts } = poly(), n = pts.length;
-      const bad = FTM.selfIntersects(pts);
+      const bad = FTM.selfIntersects(pts, isOpen());
       if (n) {
         const sp = pts.map(p => toScr(p, W, H));
         ctx.beginPath(); sp.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
-        ctx.closePath();
+        if (!isOpen()) ctx.closePath();
         ctx.strokeStyle = bad ? '#d33' : css('--poly'); ctx.lineWidth = 1.5; ctx.stroke();
         sp.forEach((p, i) => {
           ctx.beginPath(); ctx.arc(p[0], p[1], i === hover || i === drag ? 6 : 4, 0, 7);
@@ -177,6 +178,7 @@ window.FTM = window.FTM || {};
         canvas.dataset.mode = m ? 'xform' : mode;
       },
       setPolygon(np, noUndo) { if (!noUndo) pushUndo(); state.polygon = np; onChange(); api.fit(); },
+      setClosed(c) { pushUndo(); if (c) delete poly().closed; else poly().closed = false; onChange(); },
       undo() { const s = undo.pop(); if (s) { state.polygon = JSON.parse(s); onChange(); } },
       fit() {
         const [W, H] = size(); let mx = 0.25, my = 0.25;

@@ -53,7 +53,9 @@ window.FTM = window.FTM || {};
           path.pts.forEach((p, i) => { const s = toScr(p, W, H); i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]); });
           if (path.closed) ctx.closePath();
           if (path.layer === 'CUT') { ctx.fillStyle = FTM.pieceColor(pc.edge, 0.88); ctx.fill(); }
-          ctx.strokeStyle = path.layer === 'CUT' ? FTM.pieceColor(pc.edge, 0.3) : path.layer === 'OVERLAP' ? '#e60' : '#06f'; ctx.lineWidth = path.layer === 'OVERLAP' ? 1.8 : isSel ? 2.6 : 1.3; ctx.stroke();
+          const rl = path.layer === 'SCORE' || path.layer === 'SLIT';
+          ctx.strokeStyle = path.layer === 'CUT' ? FTM.pieceColor(pc.edge, 0.3) : path.layer === 'OVERLAP' ? '#e60' : path.layer === 'SCORE' ? '#0a0' : path.layer === 'SLIT' ? '#e22' : '#06f';
+          ctx.lineWidth = rl ? 0.8 : path.layer === 'OVERLAP' ? 1.8 : isSel ? 2.6 : 1.3; ctx.stroke();
         }
       });
       const target = 80 / v.s, e = Math.pow(10, Math.floor(Math.log10(target))), f = target / e;
