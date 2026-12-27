@@ -10,10 +10,12 @@
   const DEFAULT = () => ({
     v: 4,
     polygon: { pts: [0, 1, 2, 3, 4, 5].map(k => [+(0.5 * Math.cos(k * Math.PI / 3)).toFixed(3), +(0.5 * Math.sin(k * Math.PI / 3)).toFixed(3)]) },
-    curve: { x: '.25t cos t', y: '.25t sin t', z: '.25t', t0: '2', t1: '4pi', n: 300, mode: 'formula', pts: null, tan: null, snap: true },
+    // the default tube (user, 2026-12-27): the spiral, drawn through 8 points, colored by normal curvature
+    curve: { x: '.25t cos t', y: '.25t sin t', z: '.25t', t0: '2', t1: '4pi', n: 300, mode: 'drawn', tan: [], snap: true,
+      pts: [[-0.2081, 0.4546, 0.5], [-0.8182, -0.3201, 0.8786], [0.3915, -1.1948, 1.2573], [1.5808, 0.4211, 1.6359], [-0.3371, 1.9772, 2.0057], [-2.3692, -0.2678, 2.3843], [0.1554, -2.7586, 2.763], [3.1416, 0, 3.1416]] },
     out: { scale: 1, unit: 'mm', cutLabels: true, rulings: { on: false, mode: 'score', step: 0.25 } },
     tooth: FTM.teeth.defaults(),
-    view: { teeth3d: false, curv: false },
+    view: { teeth3d: false, curv: true },
     splits: {}, // edge -> [m]: cut across the strip at s = m * toothwidth / 2
     layout: {},
   });
@@ -31,6 +33,7 @@
     for (const k of ['app', 'saved', 'url']) delete s[k]; // what a copied state adds
     return s;
   }
+  const DEFAULT_CAM = { yaw: -0.5651953124999999, pitch: 0.8484765625000001, zoom: 1.4725150295897647 };
   let state = DEFAULT();
   try { const a = localStorage.getItem('ftm.auto'); if (a) state = Object.assign(DEFAULT(), migrate(JSON.parse(a))); } catch (e) {}
 
@@ -288,7 +291,7 @@
 
   // ---- File: save / load, saved tray, start again ----
   $('clear').innerHTML = g.clear;
-  $('clear').onclick = () => { $('clear').blur(); adopt(DEFAULT()); };
+  $('clear').onclick = () => { $('clear').blur(); adopt(Object.assign(DEFAULT(), { cam: DEFAULT_CAM })); };
   const thumb = () => { const cv = $('c3d'), t = document.createElement('canvas'); t.width = t.height = 96; const s = Math.min(cv.width, cv.height);
     t.getContext('2d').drawImage(cv, (cv.width - s) / 2, (cv.height - s) / 2, s, s, 0, 0, 96, 96); return t.toDataURL('image/jpeg', 0.8); };
   const tray = cgsUI.savedTray({ el: '#saved', key: SLUG + '-saved', apply: s => adopt(s), noun: 'tube' });
@@ -342,7 +345,7 @@
   cgsUI.copyState({ name: 'Flat Tube Maker', slug: SLUG, collect: snapshot });
   window.flatTubeMaker = { collectState: snapshot, applyState: s => adopt(s), view3d };
 
-  view3d.setCam(state.cam); delete state.cam;
+  view3d.setCam(state.cam || DEFAULT_CAM); delete state.cam;
   flat.setMode('move'); padFlat();
   sync();
   editor.fit(); tedit.fit();

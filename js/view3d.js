@@ -50,8 +50,8 @@ window.FTM = window.FTM || {};
 
     // strip color by normal curvature: red where the strip bends one way, blue the other, gray where it is flat in space
     function curvColor(v, lit) {
-      const a = Math.min(1, Math.abs(v));
-      return `hsl(${v > 0 ? 8 : 215}, ${Math.round(92 * Math.sqrt(a))}%, ${Math.round((0.44 + 0.34 * lit - 0.06 * a) * 100)}%)`;
+      const a = Math.pow(Math.min(1, Math.abs(v)), 0.55); // strong contrast: pale gray where flat, deep full color where it bends most
+      return `hsl(${v > 0 ? 4 : 222}, ${Math.round(100 * Math.min(1, 1.3 * a))}%, ${Math.round((0.9 - 0.52 * a + 0.07 * (lit - 0.5)) * 100)}%)`;
     }
 
     function draw() {
